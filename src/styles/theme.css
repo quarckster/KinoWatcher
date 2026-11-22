@@ -1,0 +1,562 @@
+/* Theme and shared components, from the kino.watch Android TV app
+   (docs/reference/android-app.md §5). 1 Android dp ≈ 2 CSS px at 1920×1080.
+   Chromium 53: no CSS grid, no flex `gap`, no aspect-ratio, no :focus-visible. */
+
+:root {
+  --accent: #ffc800; /* yellow accent (Android default) */
+  --on-accent: #111111;
+  --on-accent-row: #26343c;
+  --app-bg: #191b1b;
+  --details-bg: #1e1e1e;
+  --surface: #2a2a2a;
+  --surface-high: #363636;
+  --stroke: #434343;
+  --text-1: #ffffff;
+  --text-2: #b0ada8;
+  --text-3: #6b6a67;
+  --warning: #ff7043;
+  --star: #ffc800;
+  --star-kp: #ff6600;
+  --logo-kino: #00a3ff;
+  --error: #d32f2f;
+  --unwatched: #e50914;
+  --safe-x: 96px;
+  --focus-ms: 180ms;
+}
+
+html,
+body {
+  margin: 0;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+  background: var(--app-bg);
+  color: var(--text-1);
+  font-family: Roboto, "LG Smart UI", sans-serif;
+  font-size: 28px;
+  -webkit-font-smoothing: antialiased;
+  cursor: default;
+}
+
+#app {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+}
+
+.hidden {
+  display: none !important;
+}
+
+.screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 1920px;
+  height: 1080px;
+  overflow: hidden;
+}
+
+.page-viewport {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  overflow: hidden;
+}
+
+/* Tracks move with transforms (nav/focus.ts). */
+.track {
+  position: relative;
+  transition: transform 220ms ease-out;
+  will-change: transform;
+}
+
+.status {
+  font-size: 28px;
+  color: var(--text-2);
+  padding: 24px var(--safe-x);
+}
+
+/* ---- buttons ---------------------------------------------------------------- */
+
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  margin: 0;
+  outline: none;
+  cursor: pointer;
+}
+
+.focusable:focus {
+  outline: none;
+}
+
+.icon {
+  display: inline-block;
+  width: 36px;
+  height: 36px;
+  vertical-align: middle;
+}
+
+.pill {
+  height: 76px;
+  padding: 0 40px;
+  margin-right: 24px;
+  border-radius: 38px;
+  background: rgba(255, 255, 255, 0.15);
+  font-size: 28px;
+  font-weight: 700;
+  white-space: nowrap;
+  vertical-align: middle;
+  transition: background-color 120ms, color 120ms;
+}
+
+.pill.ghost {
+  background: transparent;
+}
+
+.pill:focus {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.pill-inner .icon {
+  margin: -4px 14px 0 -6px;
+}
+
+.icon-btn {
+  width: 76px;
+  height: 76px;
+  margin-right: 20px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.15);
+  vertical-align: middle;
+  transition: background-color 120ms, color 120ms;
+}
+
+.icon-btn.on {
+  color: var(--accent);
+}
+
+.icon-btn:focus {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.chip {
+  height: 64px;
+  padding: 0 32px;
+  margin-right: 20px;
+  border-radius: 32px;
+  border: 5px solid transparent;
+  box-sizing: border-box;
+  background: var(--surface-high);
+  font-size: 26px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.chip.selected {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.chip:focus {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: #ffffff;
+}
+
+/* ---- logo ------------------------------------------------------------------- */
+
+.logo {
+  font-size: 46px;
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+
+.logo-kino {
+  color: var(--logo-kino);
+}
+
+/* ---- cards ------------------------------------------------------------------ */
+
+.card {
+  display: inline-block;
+  vertical-align: top;
+  width: 220px;
+  margin-right: 30px;
+  text-align: left;
+  white-space: normal;
+}
+
+.card .frame {
+  position: relative;
+  width: 220px;
+  height: 330px;
+  border-radius: 24px;
+  overflow: hidden;
+  background: var(--surface);
+  transition: transform var(--focus-ms) ease-in-out, box-shadow var(--focus-ms) ease-in-out;
+}
+
+.card:focus .frame {
+  transform: scale(1.08);
+  box-shadow: 0 0 0 6px #ffffff, 0 18px 40px rgba(0, 0, 0, 0.6);
+}
+
+.card img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.card img.broken {
+  visibility: hidden;
+}
+
+.card-title {
+  margin-top: 20px;
+  font-size: 24px;
+  line-height: 30px;
+  max-height: 60px;
+  color: var(--text-2);
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.card:focus .card-title {
+  color: var(--text-1);
+}
+
+.card-sub {
+  margin-top: 4px;
+  font-size: 21px;
+  color: var(--text-3);
+}
+
+.frame .badge {
+  position: absolute;
+  top: 12px;
+  padding: 3px 12px;
+  border-radius: 10px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.frame .badge.quality {
+  left: 12px;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+.frame .badge.new {
+  right: 12px;
+  background: var(--unwatched);
+  border-radius: 20px;
+}
+
+.card.wide {
+  width: 440px;
+}
+
+.card.wide .frame {
+  width: 440px;
+  height: 248px;
+}
+
+.frame .progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 8px;
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.frame .progress .bar {
+  height: 100%;
+  background: var(--accent);
+}
+
+.card.skeleton .frame {
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+
+/* ---- rows ------------------------------------------------------------------- */
+
+.row {
+  padding-bottom: 8px;
+}
+
+.row-title {
+  margin: 0 var(--safe-x) 0;
+  font-size: 34px;
+  font-weight: 700;
+}
+
+.row-viewport {
+  overflow: hidden;
+  padding: 28px 0 24px;
+}
+
+.row-track {
+  display: inline-block;
+  white-space: nowrap;
+  padding: 0 var(--safe-x);
+}
+
+/* ---- layers: menu, pickers, dialogs -------------------------------------------- */
+
+.layer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1920px;
+  height: 1080px;
+  z-index: 50;
+}
+
+.menu-layer {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.drawer {
+  display: flex;
+  flex-direction: column;
+  width: 600px;
+  height: 1080px;
+  padding: 60px 0 40px;
+  box-sizing: border-box;
+  background: linear-gradient(180deg, rgba(13, 24, 42, 0.97), rgba(9, 16, 28, 0.97) 50%, rgba(5, 9, 18, 0.97));
+  border-right: 3px solid rgba(126, 178, 234, 0.3);
+  animation: slide-in 180ms ease-out;
+}
+
+.drawer .logo {
+  padding: 0 56px 40px;
+}
+
+.nav-viewport {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+.nav-item {
+  display: block;
+  width: 552px;
+  height: 72px;
+  margin: 6px 24px;
+  padding: 0 32px;
+  box-sizing: border-box;
+  border: 3px solid transparent;
+  border-radius: 28px;
+  text-align: left;
+  font-size: 30px;
+  color: #cbd5e1;
+}
+
+.nav-item.current {
+  color: var(--accent);
+}
+
+.nav-item:focus {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.4);
+  color: #ffffff;
+}
+
+.nav-item.minor {
+  font-size: 26px;
+  color: var(--text-2);
+}
+
+.nav-sep {
+  height: 2px;
+  margin: 20px 56px;
+  background: rgba(255, 255, 255, 0.12);
+}
+
+.version {
+  padding: 20px 56px 0;
+  font-size: 20px;
+  color: var(--text-3);
+}
+
+@keyframes slide-in {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes slide-in-right {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+
+@keyframes fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.panel-layer {
+  background: linear-gradient(90deg, rgba(0, 0, 0, 0) 40%, rgba(0, 0, 0, 0.6));
+}
+
+.panel {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  width: 680px;
+  padding: 60px 0;
+  box-sizing: border-box;
+  background: rgba(30, 30, 30, 0.97);
+  animation: slide-in-right 180ms ease-out;
+}
+
+.panel-title {
+  margin: 0 56px 24px;
+  font-size: 36px;
+}
+
+.panel-viewport {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+}
+
+.option {
+  position: relative;
+  display: block;
+  width: 632px;
+  min-height: 84px;
+  margin: 6px 24px;
+  padding: 14px 72px 14px 32px;
+  box-sizing: border-box;
+  border: 4px solid transparent;
+  border-radius: 24px;
+  text-align: left;
+  font-size: 28px;
+}
+
+.option:focus {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: #ffffff;
+}
+
+.option-label,
+.option-sub {
+  display: block;
+}
+
+.option-sub {
+  margin-top: 2px;
+  font-size: 22px;
+  opacity: 0.7;
+}
+
+.option .check {
+  position: absolute;
+  right: 24px;
+  top: 50%;
+  margin-top: -18px;
+}
+
+.dialog-layer {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.dialog {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 760px;
+  margin-left: -380px;
+  transform: translateY(-50%);
+  padding: 56px;
+  box-sizing: border-box;
+  border-radius: 36px;
+  border: 2px solid var(--surface-high);
+  background: var(--surface);
+  animation: fade-in 150ms;
+}
+
+.dialog-text {
+  margin: 0 0 44px;
+  font-size: 32px;
+  line-height: 1.4;
+}
+
+.dialog-actions {
+  text-align: right;
+}
+
+.dialog-actions .pill {
+  margin: 0 0 0 20px;
+}
+
+/* ---- toast + debug log -------------------------------------------------------- */
+
+.toast {
+  position: fixed;
+  left: var(--safe-x);
+  bottom: 60px;
+  max-width: 1100px;
+  padding: 22px 36px;
+  border-radius: 18px 18px 18px 0;
+  background: rgba(30, 30, 30, 0.96);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+  font-size: 28px;
+  z-index: 100;
+  animation: fade-in 150ms;
+  transition: opacity 300ms;
+}
+
+.toast.toast-error {
+  background: var(--error);
+}
+
+.toast.hiding {
+  opacity: 0;
+}
+
+#log {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  width: 760px;
+  max-height: 520px;
+  overflow: hidden;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: rgba(10, 12, 14, 0.85);
+  font-family: "DejaVu Sans Mono", monospace;
+  font-size: 15px;
+  line-height: 1.35;
+  pointer-events: none;
+  word-break: break-all;
+  z-index: 200;
+}
+
+.log-ok { color: #8fd18f; }
+.log-warn { color: #e8c33d; }
+.log-err { color: #ff7a70; }

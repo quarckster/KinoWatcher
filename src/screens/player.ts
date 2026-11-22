@@ -1,0 +1,566 @@
+// Player screen, modelled on the Android TV app's PlayerActivity
+// (docs/reference/android-app.md §3.7):
+// - controls hidden: LEFT/RIGHT seek ±10 s, OK/UP/DOWN show the controls,
+//   Back exits; OK activates the Skip/Next button when it's shown
+// - controls visible: normal focus; on the seek bar LEFT/RIGHT seek in steps
+//   that grow from 10 s to 60 s while held (legacy player), committed 600 ms
+//   after the last key; Back hides the controls; they auto-hide after 3 s
+// - colour keys: red = audio, green = subtitles, yellow = quality (LG remote)
+
+import { CONTROLS_TIMEOUT_MS, DEFAULT_QUALITY, DEFAULT_STREAM_TYPE, MARKTIME_INTERVAL_MS, SEEK_COMMIT_MS, SEEK_STEP_S, type StreamType } from "../config";
+import { btn, fmtTime, h, two } from "../dom";
+import { log } from "../log";
+import { load, save } from "../storage";
+import { isTokenExpired, refreshToken } from "../api/auth";
+import { ensureLinks, episodeLabel, isSerial, resumeTime, splitTitle, streamUrl, type Episode } from "../api/items";
+import { introSegments, type Segments } from "../api/intro";
+import { WatchReporter } from "../api/watching";
+import { nativeHlsSupported, Player, type Engine, type TrackInfo } from "../player/player";
+import { findRemembered, forcedTrack, loadMemory, normalise, occurrence, saveMemory } from "../player/memory";
+import { loadSubtitleAsVtt } from "../player/subtitles";
+import { repeatCount, type Action } from "../nav/keys";
+import { focus } from "../nav/focus";
+import { pickOption, type Option } from "../ui/components";
+import { icon } from "../ui/icons";
+import { hasLayer, pop, push, type Screen } from "../ui/router";
+import { toast } from "../ui/toast";
+
+interface PlayerOpts {
+  /** Play this URL as a trailer: no reporting, no playlist. */
+  trailerUrl?: string;
+}
+
+export function startPlayer(item: any, playlist: Episode[], index: number): void {
+  push(playerScreen(item, playlist, index, {}));
+}
+
+export function startTrailer(item: any, url: string): void {
+  const ep: Episode = {
+    itemId: item.id, mediaId: 0, video: 1, episodeTitle: "Трейлер", thumbnail: "", duration: 0,
+    watching: { status: -1, time: 0 }, files: [], subtitles: [], audios: [],
+  };
+  push(playerScreen(item, [ep], 0, { trailerUrl: url }));
+}
+
+function defaultEngine(): Engine {
+  const saved = load("engine");
+  if (saved === "native" || saved === "hlsjs") return saved;
+  return nativeHlsSupported() ? "native" : "hlsjs";
+}
+
+/** "audio2:01. Дубляж (rus)" → "Дубляж (rus)". */
+function prettyTrack(label: string): string {
+  return String(label || "").replace(/^[^:]*:/, "").replace(/^\s*\d+\.\s*/, "").trim() || label;
+}
+
+function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: PlayerOpts): Screen {
+  const [itemTitle] = splitTitle(item.title);
+  const trailer = !!opts.trailerUrl;
+  let engine = defaultEngine();
+  const streamType = (load("stream_type") as StreamType) || DEFAULT_STREAM_TYPE;
+  const quality = load("stream_quality") || DEFAULT_QUALITY;
+  const autoNext = load("next_episode") !== "0";
+  const skipIntro = load("skip_intro") !== "0";
+
+  // ---- DOM ----
+  const video = h("video.video", { autoplay: true }) as HTMLVideoElement;
+  const spinner = h("div.spinner.hidden");
+  const osd = h("div.osd.hidden");
+  const skipBtn = btn("", () => onSkip(), "pill skip-btn hidden");
+  const title = h("div.p-title", { text: itemTitle });
+  const subtitle = h("div.p-subtitle");
+  const clock = h("div.p-clock");
+  const qualityPill = btn("", () => pickQuality(), "track-pill");
+  const audioPill = btn("", () => pickAudio(), "track-pill");
+  const subsPill = btn("", () => pickSubs(), "track-pill");
+  const enginePill = btn("", () => pickEngine(), "track-pill");
+  const pos = h("span.p-time");
+  const dur = h("span.p-time.dur");
+  const played = h("div.played");
+  const buffered = h("div.buffered");
+  const thumb = h("div.thumb");
+  const seekbar = h("button.focusable.seekbar", null, h("div.rail", null, buffered, played, thumb));
+  const prevBtn = btn(icon("prev"), () => playIndex(idx - 1, "prev"), "round");
+  const rwBtn = btn(h("span.round-text", { text: "−10" }), () => seekBy(-SEEK_STEP_S), "round");
+  const playBtn = btn(icon("pause"), () => player.togglePlay(), "round big");
+  const ffBtn = btn(h("span.round-text", { text: "+10" }), () => seekBy(SEEK_STEP_S), "round");
+  const nextBtn = btn(icon("next"), () => playIndex(idx + 1, "next"), "round");
+
+  const controls = h(
+    "div.controls.hidden",
+    null,
+    h(
+      "div.p-top",
+      null,
+      h("div.p-titles", null, title, subtitle),
+      clock,
+      h("div.track-pills", { "data-group": "" }, qualityPill, audioPill, subsPill, enginePill),
+    ),
+    h(
+      "div.p-bottom",
+      null,
+      h("div.timeline", null, pos, seekbar, dur),
+      h("div.p-buttons", { "data-group": "" }, prevBtn, rwBtn, playBtn, ffBtn, nextBtn),
+    ),
+  );
+  const el = h("div.screen.player", null, video, spinner, osd, controls, skipBtn);
+  const player = new Player(video);
+
+  // ---- state ----
+  let idx = startIdx;
+  let ep = playlist[idx];
+  let reporter: WatchReporter | null = null;
+  let segs: Segments | null = null;
+  let introSkipped = false;
+  let ended = false;
+  let stopped = false;
+  let visible = false;
+  let hideTimer = 0;
+  let osdTimer = 0;
+  let pendingSeek: number | null = null;
+  let seekTimer = 0;
+  let audioApplied = false;
+  let subsApplied = false;
+  let externalLoaded: { [i: number]: TextTrack } = {};
+  let externalActive = -1;
+  let skipKind: "" | "intro" | "outro" = "";
+
+  // ---- controls visibility ----
+  const armHide = () => {
+    clearTimeout(hideTimer);
+    hideTimer = window.setTimeout(() => {
+      if (hasLayer() || video.paused) return armHide();
+      hideControls();
+    }, CONTROLS_TIMEOUT_MS);
+  };
+  const showControls = (focusEl?: HTMLElement) => {
+    if (!visible) {
+      visible = true;
+      controls.classList.remove("hidden");
+      updateTimeline();
+    }
+    if (focusEl) focus(focusEl);
+    else if (!controls.contains(document.activeElement)) focus(playBtn);
+    armHide();
+  };
+  const hideControls = () => {
+    visible = false;
+    clearTimeout(hideTimer);
+    controls.classList.add("hidden");
+    if (controls.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+  };
+
+  const flash = (text: string) => {
+    osd.textContent = text;
+    osd.classList.remove("hidden");
+    clearTimeout(osdTimer);
+    osdTimer = window.setTimeout(() => osd.classList.add("hidden"), 1500);
+  };
+
+  // ---- timeline ----
+  const duration = () => (isFinite(video.duration) && video.duration > 0 ? video.duration : ep.duration);
+  const updateTimeline = () => {
+    const d = duration();
+    const t = pendingSeek !== null ? pendingSeek : video.currentTime;
+    pos.textContent = fmtTime(t);
+    dur.textContent = load("remaining_time") === "1" ? "−" + fmtTime(d - t) : fmtTime(d);
+    const pct = d > 0 ? (100 * t) / d : 0;
+    played.style.width = pct + "%";
+    thumb.style.left = pct + "%";
+    const b = video.buffered;
+    if (b.length && d > 0) buffered.style.width = (100 * b.end(b.length - 1)) / d + "%";
+    seekbar.classList.toggle("pending", pendingSeek !== null);
+  };
+  dur.addEventListener("click", () => save("remaining_time", load("remaining_time") === "1" ? "0" : "1"));
+
+  const seekBy = (delta: number) => {
+    const d = duration();
+    const base = pendingSeek !== null ? pendingSeek : video.currentTime;
+    pendingSeek = Math.max(0, Math.min(d > 1 ? d - 1 : base + delta, base + delta));
+    updateTimeline();
+    if (!visible) flash((delta > 0 ? "» " : "« ") + fmtTime(pendingSeek) + " / " + fmtTime(d));
+    clearTimeout(seekTimer);
+    seekTimer = window.setTimeout(() => {
+      if (pendingSeek === null) return;
+      player.seekTo(pendingSeek);
+      pendingSeek = null;
+      updateTimeline();
+    }, SEEK_COMMIT_MS);
+  };
+  /** Legacy player: min(6, repeat/4 + 1) × 10 s while the key is held. */
+  const heldStep = (rep: number) => Math.min(6, Math.floor(rep / 4) + 1) * SEEK_STEP_S;
+
+  // ---- tracks ----
+  const audioTracks = () => player.audioTracks();
+  const streamSubs = () => player.textTracks();
+
+  const renderPills = () => {
+    const levels = player.levels();
+    qualityPill.style.display = levels.length > 1 ? "" : "none";
+    if (levels.length > 1) {
+      const cur = player.currentLevel();
+      const playing = player.playingLevelHeight();
+      qualityPill.textContent = "Качество: " + (cur < 0 ? "авто" + (playing ? " (" + playing + "p)" : "") : levels[cur].label);
+    }
+    const at = audioTracks();
+    audioPill.style.display = at.length > 1 ? "" : "none";
+    const a = at.filter((t) => t.active)[0];
+    audioPill.textContent = "Озвучка: " + (a ? prettyTrack(a.label) : "—");
+    const st = streamSubs();
+    const hasSubs = st.length > 0 || ep.subtitles.length > 0;
+    subsPill.style.display = hasSubs ? "" : "none";
+    const s = st.filter((t) => t.active)[0];
+    subsPill.textContent = "Субтитры: " + (s ? prettyTrack(s.label) : externalActive >= 0 ? ep.subtitles[externalActive].lang || "вкл" : "выкл");
+    enginePill.textContent = "Плеер: " + (engine === "hlsjs" ? "hls.js" : "встроенный");
+    playBtn.innerHTML = "";
+    playBtn.appendChild(icon(video.paused ? "play" : "pause"));
+    prevBtn.style.display = idx > 0 && !trailer ? "" : "none";
+    nextBtn.style.display = idx < playlist.length - 1 && !trailer ? "" : "none";
+  };
+
+  const applyMemory = () => {
+    if (trailer) return;
+    const mem = loadMemory(ep.itemId);
+    const at = audioTracks();
+    if (!audioApplied && at.length) {
+      audioApplied = true;
+      if (mem.audio) {
+        const t = findRemembered(at, mem.audio, mem.audioOcc || 0);
+        if (t && !t.active) player.setAudioTrack(t.id);
+        else if (!t) toast("Запомненная озвучка (" + mem.audio + ") в этом видео не найдена");
+      }
+    }
+    const st = streamSubs();
+    if (!subsApplied && st.length) {
+      subsApplied = true;
+      if (mem.sub === "off") player.setTextTrack(-1);
+      else if (mem.sub) {
+        const t = findRemembered(st, mem.sub);
+        if (t) player.setTextTrack(t.id);
+        else toast("Запомненные субтитры (" + mem.sub + ") не найдены");
+      } else {
+        const f = forcedTrack(st);
+        if (f) player.setTextTrack(f.id);
+      }
+    }
+  };
+
+  player.onTracksChanged = () => {
+    applyMemory();
+    renderPills();
+  };
+  player.onFatal = (msg) => {
+    toast(msg, "error", 6000);
+    showControls(enginePill);
+  };
+
+  const pickAudio = () => {
+    const at = audioTracks();
+    if (!at.length) return toast("Дорожки недоступны в этом плеере");
+    const options: Option<TrackInfo>[] = at.map((t) => ({ label: prettyTrack(t.label), sub: t.lang, value: t }));
+    const sel = at.map((t) => t.active).indexOf(true);
+    pickOption("Озвучка", options, sel, (t) => {
+      player.setAudioTrack(t.id);
+      saveMemory(ep.itemId, { audio: normalise(t.label), audioOcc: occurrence(at, t.id) });
+    });
+  };
+
+  const pickSubs = () => {
+    const st = streamSubs();
+    if (st.length) {
+      const options: Option<number>[] = [{ label: "Выключены", value: -1 }].concat(st.map((t) => ({ label: prettyTrack(t.label), sub: t.lang, value: t.id })));
+      const sel = st.map((t) => t.active).indexOf(true) + 1;
+      return pickOption("Субтитры", options, sel, (id) => {
+        player.setTextTrack(id);
+        const t = st.filter((x) => x.id === id)[0];
+        saveMemory(ep.itemId, { sub: t ? normalise(t.label) : "off" });
+      });
+    }
+    // No subtitles in the stream (hls2/hls): load the API's .srt files.
+    const options: Option<number>[] = [{ label: "Выключены", value: -1 }].concat(ep.subtitles.map((s, i) => ({ label: s.lang || "Субтитры " + (i + 1), value: i })));
+    pickOption("Субтитры", options, externalActive + 1, async (i) => {
+      if (i < 0) {
+        externalActive = -1;
+        player.showExternal(null);
+        saveMemory(ep.itemId, { sub: "off" });
+        return renderPills();
+      }
+      try {
+        const s = ep.subtitles[i];
+        if (!externalLoaded[i]) externalLoaded[i] = player.addExternalSubtitle(await loadSubtitleAsVtt(s.url), s.lang || "sub", s.lang || "");
+        player.showExternal(externalLoaded[i]);
+        externalActive = i;
+        saveMemory(ep.itemId, { sub: normalise(s.lang || "") });
+        renderPills();
+      } catch (e) {
+        toast("Не удалось загрузить субтитры", "error");
+      }
+    });
+  };
+
+  const pickQuality = () => {
+    const levels = player.levels();
+    if (levels.length < 2) return toast("Встроенный плеер выбирает качество сам");
+    const sorted = levels.slice().sort((a, b) => b.height - a.height);
+    const options: Option<number>[] = [{ label: "Авто", value: -1 }].concat(sorted.map((l) => ({ label: l.label, value: l.id })));
+    const cur = player.currentLevel();
+    const sel = cur < 0 ? 0 : sorted.map((l) => l.id).indexOf(cur) + 1;
+    pickOption("Качество", options, sel, (id) => player.setLevel(id));
+  };
+
+  const pickEngine = () => {
+    const options: Option<Engine>[] = [
+      { label: "Встроенный (webOS)", sub: "аппаратный, качество выбирает сам", value: "native" },
+      { label: "hls.js", sub: "выбор качества и дорожек", value: "hlsjs" },
+    ];
+    pickOption("Плеер", options, engine === "native" ? 0 : 1, (e) => {
+      if (e === engine) return;
+      engine = e;
+      save("engine", e);
+      const t = video.currentTime;
+      startEpisode(t > 0 ? t : resumeTime(ep));
+    });
+  };
+
+  // ---- intro / outro ----
+  const onSkip = () => {
+    if (skipKind === "intro" && segs && segs.intro) {
+      player.seekTo(segs.intro.end);
+      hideSkip();
+    } else if (skipKind === "outro") {
+      if (reporter) reporter.finish();
+      playIndex(idx + 1, "outro");
+    }
+  };
+  const showSkip = (kind: "intro" | "outro") => {
+    if (skipKind === kind) return;
+    skipKind = kind;
+    skipBtn.textContent = kind === "intro" ? "Пропустить заставку" : "Следующая серия";
+    skipBtn.classList.remove("hidden");
+    if (!visible) focus(skipBtn, false);
+  };
+  const hideSkip = () => {
+    if (!skipKind) return;
+    skipKind = "";
+    skipBtn.classList.add("hidden");
+    if (document.activeElement === skipBtn) skipBtn.blur();
+  };
+
+  // ---- ticks ----
+  const tick = () => {
+    if (stopped) return;
+    if (visible) updateTimeline();
+    const t = video.currentTime;
+    const d = duration();
+    if (segs) {
+      const intro = segs.intro;
+      const outro = segs.outro;
+      const inIntro = !!intro && t >= intro.start && t < intro.end - 1;
+      const inOutro = !!outro && t >= outro.start && t < d - 1 && idx < playlist.length - 1;
+      if (inIntro && skipIntro && !introSkipped && !video.paused) {
+        introSkipped = true;
+        player.seekTo((intro as any).end);
+        toast("Заставка пропущена");
+      } else if (inIntro) showSkip("intro");
+      else if (inOutro) showSkip("outro");
+      else hideSkip();
+    }
+    // HLS streams don't always reach "ended" (Android app: end = duration - 1 s).
+    if (!ended && !video.paused && d > 0 && isFinite(video.duration) && t >= video.duration - 1) onEnded();
+  };
+  const tickTimer = window.setInterval(tick, 500);
+  const progressTimer = window.setInterval(() => {
+    if (!video.paused && reporter) reporter.report(video.currentTime, "periodic");
+  }, MARKTIME_INTERVAL_MS);
+  const updateClock = () => {
+    const now = new Date();
+    clock.textContent = two(now.getHours()) + ":" + two(now.getMinutes());
+  };
+  updateClock();
+  const clockTimer = window.setInterval(updateClock, 15000);
+
+  // ---- video events ----
+  let reportedStart = false;
+  // True while an episode is being (re)loaded: the old source's teardown
+  // fires "pause", which must not be reported against the new episode.
+  let switching = true;
+  video.addEventListener("playing", () => {
+    switching = false;
+    spinner.classList.add("hidden");
+    renderPills();
+    if (!reportedStart && reporter && video.currentTime > 5) reporter.report(video.currentTime, "start");
+    reportedStart = true;
+  });
+  video.addEventListener("pause", () => {
+    renderPills();
+    if (stopped || ended || switching) return;
+    if (reporter && video.currentTime > 5) reporter.report(video.currentTime, "pause");
+    showControls(document.activeElement && controls.contains(document.activeElement) ? undefined : playBtn);
+  });
+  video.addEventListener("waiting", () => spinner.classList.remove("hidden"));
+  video.addEventListener("canplay", () => spinner.classList.add("hidden"));
+  video.addEventListener("ended", () => !ended && onEnded());
+  video.addEventListener("error", () => reporter && reporter.report(video.currentTime, "error"));
+
+  const onEnded = () => {
+    ended = true;
+    if (reporter) reporter.finish();
+    if (autoNext && idx < playlist.length - 1) playIndex(idx + 1, "auto");
+    else exit();
+  };
+
+  // ---- loading episodes ----
+  const setTitles = () => {
+    subtitle.textContent = trailer
+      ? "Трейлер"
+      : playlist.length > 1 || ep.season !== undefined
+        ? episodeLabel(ep) + (ep.episodeTitle ? " · " + ep.episodeTitle : "")
+        : "";
+  };
+
+  const startEpisode = async (startAt: number) => {
+    switching = true;
+    ended = false;
+    reportedStart = false;
+    audioApplied = false;
+    subsApplied = false;
+    externalLoaded = {};
+    externalActive = -1;
+    introSkipped = startAt > 0; // resuming mid-episode: don't jump around
+    segs = null;
+    hideSkip();
+    setTitles();
+    spinner.classList.remove("hidden");
+    let url: string | null = opts.trailerUrl || null;
+    if (!trailer) {
+      try {
+        await ensureLinks(ep);
+      } catch (e) {
+        log("media-links: " + e, "err");
+      }
+      url = streamUrl(ep, streamType, quality, load("ac3_default") === "1");
+      reporter = new WatchReporter(ep);
+      if (isSerial(item) && item.imdb && ep.season !== undefined) {
+        const forEp = ep;
+        introSegments(Number(item.imdb), ep.season, ep.video).then((s) => {
+          if (forEp === ep) segs = s;
+        });
+      }
+    }
+    if (!url) {
+      spinner.classList.add("hidden");
+      toast("Нет ссылки на видео", "error");
+      return;
+    }
+    player.load(url, engine, startAt);
+    renderPills();
+  };
+
+  const playIndex = (i: number, why: "auto" | "next" | "prev" | "outro") => {
+    if (i < 0 || i >= playlist.length) return;
+    if (why === "next" || why === "prev") {
+      if (reporter) reporter.stop(video.currentTime, duration());
+    }
+    idx = i;
+    ep = playlist[idx];
+    if (why === "auto" || why === "outro") toast("Следующая: " + episodeLabel(ep));
+    startEpisode(why === "auto" || why === "outro" ? 0 : resumeTime(ep));
+  };
+
+  // ---- leaving ----
+  const cleanup = () => {
+    if (stopped) return;
+    stopped = true;
+    if (reporter && !ended) reporter.stop(video.currentTime, duration());
+    clearInterval(tickTimer);
+    clearInterval(progressTimer);
+    clearInterval(clockTimer);
+    clearTimeout(hideTimer);
+    clearTimeout(osdTimer);
+    clearTimeout(seekTimer);
+    player.destroy();
+  };
+  const exit = () => {
+    cleanup();
+    pop();
+  };
+
+  // ---- keys ----
+  const onKey = (a: Action, e: KeyboardEvent): boolean => {
+    const rep = repeatCount(e);
+    switch (a) {
+      case "back":
+        if (visible) hideControls();
+        else exit();
+        return true;
+      case "stop":
+        exit();
+        return true;
+      case "play":
+        video.play().catch(() => {});
+        return true;
+      case "pause":
+        video.pause();
+        return true;
+      case "playpause":
+        player.togglePlay();
+        if (!visible) flash(video.paused ? "Пауза" : "▶");
+        return true;
+      case "ff":
+      case "rw":
+        seekBy((a === "ff" ? 1 : -1) * heldStep(rep));
+        return true;
+      case "red":
+        showControls(audioPill);
+        pickAudio();
+        return true;
+      case "green":
+        showControls(subsPill);
+        pickSubs();
+        return true;
+      case "yellow":
+        showControls(qualityPill);
+        pickQuality();
+        return true;
+    }
+    if (!visible) {
+      if (a === "left" || a === "right") {
+        seekBy((a === "right" ? 1 : -1) * heldStep(rep));
+        return true;
+      }
+      if (a === "enter") {
+        if (skipKind) onSkip();
+        else showControls(playBtn);
+        return true;
+      }
+      if (a === "up" || a === "down") {
+        showControls(a === "down" ? seekbar : playBtn);
+        return true;
+      }
+      return false;
+    }
+    armHide();
+    if ((a === "left" || a === "right") && document.activeElement === seekbar) {
+      seekBy((a === "right" ? 1 : -1) * heldStep(rep));
+      return true;
+    }
+    return false; // default focus navigation inside the controls
+  };
+
+  // ---- start ----
+  (async () => {
+    // Refresh up front if the token would expire mid-film (kodi player.py).
+    if (!trailer && isTokenExpired(ep.duration || 7200)) {
+      try {
+        await refreshToken();
+      } catch (e) {
+        log("Pre-playback token refresh failed: " + e, "warn");
+      }
+    }
+    if (stopped) return;
+    await startEpisode(trailer ? 0 : resumeTime(ep));
+    showControls(playBtn);
+  })();
+
+  return { el, menu: false, onKey, dispose: cleanup };
+}

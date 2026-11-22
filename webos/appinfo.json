@@ -1,0 +1,13 @@
+{
+  "id": "com.kinowatcher.app",
+  "version": "0.2.0",
+  "vendor": "kinowatcher",
+  "type": "web",
+  "main": "index.html",
+  "title": "KinoWatcher",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "bgColor": "#111418",
+  "resolution": "1920x1080",
+  "disableBackHistoryAPI": true
+}

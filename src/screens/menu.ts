@@ -1,0 +1,60 @@
+// Side menu (the Android app's drawer): opened with LEFT at the left edge or
+// the ☰ button; RIGHT or Back closes it.
+
+import { btn, h } from "../dom";
+import { APP_VERSION } from "../config";
+import { closeLayer, openLayer, setMenuOpener, type Layer } from "../ui/router";
+import { confirmDialog } from "../ui/components";
+import { SECTIONS } from "./sections";
+
+export interface MenuActions {
+  home: () => void;
+  section: (id: string) => void;
+  logout: () => void;
+  /** Which entry is current ("home" or a section id). */
+  currentId: () => string;
+}
+
+export function initMenu(actions: MenuActions): void {
+  setMenuOpener(() => openMenu(actions));
+}
+
+export function openMenu(actions: MenuActions): void {
+  let layer: Layer;
+  const cur = actions.currentId();
+  const go = (fn: () => void) => () => {
+    closeLayer(layer);
+    fn();
+  };
+  const entry = (id: string, label: string, fn: () => void) => btn(label, go(fn), "nav-item" + (id === cur ? " current" : ""));
+
+  const items: HTMLElement[] = [entry("home", "Главная", actions.home)];
+  SECTIONS.forEach((s) => items.push(entry(s.id, s.title, () => actions.section(s.id))));
+  const logout = btn("Выйти из аккаунта", () => confirmDialog("Отвязать телевизор от аккаунта kino.watch?", "Выйти", actions.logout), "nav-item minor");
+
+  const list = h("div.track.nav-list", { "data-scroll": "v", "data-line": "320" }, items, h("div.nav-sep"), logout);
+  const el = h(
+    "div.layer.menu-layer",
+    { onclick: (e: Event) => e.target === el && closeLayer(layer) },
+    h(
+      "nav.drawer",
+      null,
+      h("div.logo", null, h("span.logo-kino", { text: "kino" }), h("span.logo-watch", { text: "watch" })),
+      h("div.nav-viewport", null, list),
+      h("div.version", { text: "KinoWatcher " + APP_VERSION }),
+    ),
+  );
+  const currentItem = items.filter((i) => i.classList.contains("current"))[0];
+  layer = {
+    el,
+    initial: currentItem || items[0],
+    onKey: (a) => {
+      if (a === "right") {
+        closeLayer(layer);
+        return true;
+      }
+      return a === "left"; // swallow: nothing further left
+    },
+  };
+  openLayer(layer);
+}

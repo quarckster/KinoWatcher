@@ -1,0 +1,146 @@
+// Dev-only fake API (`npm run dev`, then open /?mock): lets the UI run
+// without an account. Never included in production builds (main.ts guards it
+// with import.meta.env.DEV, so the bundler drops this module).
+
+const TEST_STREAM = "https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8";
+const COLORS = ["#2b5278", "#7a2b52", "#2b7a4b", "#7a5a2b", "#4b2b7a", "#2b6a7a", "#7a2b2b"];
+const TITLES = ["Тёмные воды", "Северный ветер", "Последний рейс", "Город огней", "Тихая гавань", "Звёздная пыль", "Код доступа", "Белые ночи", "Чужие письма", "Дорога домой"];
+
+function poster(id: number, w: number, hgt: number): string {
+  const c = COLORS[id % COLORS.length];
+  const t = TITLES[id % TITLES.length];
+  const svg =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + hgt + '" viewBox="0 0 ' + w + ' ' + hgt + '" preserveAspectRatio="xMidYMid slice">' +
+    '<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="' + c + '"/><stop offset="1" stop-color="#111"/></linearGradient></defs>' +
+    '<rect width="100%" height="100%" fill="url(#g)"/>' +
+    '<text x="50%" y="50%" fill="#fff" font-family="sans-serif" font-size="' + Math.round(w / 9) + '" text-anchor="middle">' + t + " #" + id + "</text></svg>";
+  return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+}
+
+function brief(id: number): any {
+  const serial = id % 2 === 0;
+  return {
+    id,
+    type: serial ? "serial" : "movie",
+    title: TITLES[id % TITLES.length] + " " + id + " / Original Title " + id,
+    year: 2000 + (id % 25),
+    quality: id % 3 === 0 ? 2160 : 1080,
+    posters: { small: poster(id, 165, 250), medium: poster(id, 250, 375), big: poster(id, 500, 750), wide: poster(id, 1280, 720) },
+    new: serial && id % 4 === 0 ? 2 : 0,
+    total: serial ? 24 : undefined,
+    watched: serial ? 5 : undefined,
+  };
+}
+
+function video(id: number, n: number, watchedUpTo: number, title?: string): any {
+  const status = n < watchedUpTo ? 1 : n === watchedUpTo ? 0 : -1;
+  return {
+    id: id * 1000 + n,
+    number: n,
+    title: title || "Эпизод под номером " + n,
+    thumbnail: poster(id * 10 + n, 480, 270),
+    duration: 634,
+    watching: { status, time: status === 0 ? 300 : 0 },
+    audios: [
+      { lang: "rus", codec: "aac", type: { title: "Дубляж" }, author: { title: "Пифагор" } },
+      { lang: "eng", codec: "ac3", type: { title: "Оригинал" } },
+    ],
+    subtitles: [{ lang: "rus", url: "about:blank" }, { lang: "eng", url: "about:blank" }],
+    files: [
+      { quality: "720p", quality_id: 2, url: { hls4: TEST_STREAM, hls: TEST_STREAM } },
+      { quality: "1080p", quality_id: 3, url: { hls4: TEST_STREAM, hls: TEST_STREAM } },
+    ],
+  };
+}
+
+function detail(id: number): any {
+  const b = brief(id);
+  const item: any = Object.assign({}, b, {
+    imdb: 1234567,
+    imdb_rating: 7.8,
+    kinopoisk_rating: 7.4,
+    rating_percentage: 86,
+    countries: [{ title: "США" }, { title: "Канада" }],
+    genres: [{ title: "Драма" }, { title: "Триллер" }],
+    plot: "Длинное описание сюжета, которое занимает несколько строк, чтобы проверить обрезку текста. ".repeat(5),
+    ac3: 1,
+    subtitles: "2",
+    age_rating: "16+",
+    finished: id % 4 === 0,
+    in_watchlist: id % 4 === 0,
+    trailer: { id: 1, url: TEST_STREAM },
+    duration: { total: 6340, average: 634 },
+  });
+  if (b.type === "serial") {
+    item.seasons = [1, 2, 3].map((s) => ({
+      number: s,
+      episodes: [1, 2, 3, 4, 5, 6, 7, 8].map((n) => video(id, n, s === 1 ? 99 : s === 2 ? 3 : 0)),
+    }));
+  } else {
+    item.videos = [video(id, 1, 1, "")];
+  }
+  return item;
+}
+
+function list(start: number, n = 20): any[] {
+  const out: any[] = [];
+  for (let i = 0; i < n; i++) out.push(brief(start + i));
+  return out;
+}
+
+function route(path: string, q: URLSearchParams): any {
+  const ok = { status: 200 };
+  if (path === "oauth2/device" || path === "oauth2/token") {
+    return { access_token: "mock", refresh_token: "mock", expires_in: 3600, code: "c", user_code: "ABCDE", verification_uri: "https://kino.pub/device", interval: 5, expires_in_code: 300 };
+  }
+  if (path === "v1/user") return { status: 200, user: { username: "demo", subscription: { active: true, days: 30 } } };
+  if (path === "v1/history") {
+    return {
+      status: 200,
+      history: [2, 3, 6].map((id) => ({
+        time: 300,
+        item: brief(id),
+        media: { number: 3, snumber: id % 2 === 0 ? 2 : 0, duration: 634, thumbnail: poster(id * 10 + 3, 480, 270) },
+      })),
+    };
+  }
+  if (path === "v1/watching/serials") return { status: 200, items: list(40, 6).filter((i) => i.type === "serial") };
+  if (path === "v1/items/similar") return { status: 200, items: list(60, 12) };
+  if (path === "api2/introdb/segments") return { intro: { start_ms: 4000, end_ms: 15000 }, outro: { start_ms: 600000, end_ms: 634000 } };
+  if (path.indexOf("api2/v1/backdrop") === 0) return "";
+  const m = /^v1\/items\/(\d+)$/.exec(path);
+  if (m) return { status: 200, item: detail(Number(m[1])) };
+  if (/^v1\/items(\/(fresh|popular|hot))?$/.test(path)) {
+    const page = Number(q.get("page")) || 1;
+    const seed = (path.length * 7 + (q.get("type") === "serial" ? 100 : 0) + page * 20) % 500;
+    return { status: 200, items: list(seed + 1), pagination: { total: 3, current: page, perpage: 20 } };
+  }
+  if (path === "v1/watching/togglewatchlist") return { status: 200, watching: true };
+  if (path === "v1/watching/toggle") return { status: 200, watched: 1 };
+  if (path === "v1/items/vote") return { status: 200, voted: true, positive: 10, negative: 2 };
+  return ok;
+}
+
+export function installMock(): void {
+  // /?mock=login starts logged out, to show the activation screen.
+  if (/mock=login/.test(location.search)) {
+    ["kw.access_token", "kw.refresh_token", "kw.access_token_expire"].forEach((k) => localStorage.removeItem(k));
+  } else try {
+    localStorage.setItem("kw.access_token", "mock");
+    localStorage.setItem("kw.refresh_token", "mock");
+    localStorage.setItem("kw.access_token_expire", String(Math.floor(Date.now() / 1000) + 3600));
+  } catch (e) {
+    // ignore
+  }
+  const realFetch = window.fetch.bind(window);
+  (window as any).fetch = (input: any, init?: any): Promise<Response> => {
+    const url = String(input && input.url ? input.url : input);
+    const u = new URL(url);
+    if (!/srvkp|boramoraboom|service-kp/.test(u.hostname)) return realFetch(input, init);
+    const path = u.pathname.replace(/^\//, "");
+    const body = route(path, u.searchParams);
+    const text = typeof body === "string" ? body : JSON.stringify(body);
+    return new Promise((resolve) => setTimeout(() => resolve(new Response(text, { status: 200 })), 120));
+  };
+  console.log("[mock] fake kino.watch API installed");
+}

@@ -1,0 +1,12 @@
+node_modules/
+dist/
+out/
+
+# Downloaded third-party apps used only as references (see docs/reference/)
+*.apk
+*.ipk
+KP WebApp.html
+KP WebApp_files/
+
+# Local Claude Code settings
+.claude/settings.local.json
