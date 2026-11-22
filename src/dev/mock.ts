@@ -88,6 +88,20 @@ function list(start: number, n = 20): any[] {
   return out;
 }
 
+// Like the real server measured from the TV: the first poll gets a 502 HTML
+// page, the next one "authorization_pending", then the token.
+let polls = 0;
+
+/** Return [httpStatus, body] for responses that aren't a plain 200. */
+function special(path: string, q: URLSearchParams): [number, any] | null {
+  if (path === "oauth2/device" && q.get("grant_type") === "device_token") {
+    polls++;
+    if (polls === 1) return [502, "<html><body>502 Bad Gateway</body></html>"];
+    if (polls === 2) return [400, { status: 400, error: "authorization_pending" }];
+  }
+  return null;
+}
+
 function route(path: string, q: URLSearchParams): any {
   const ok = { status: 200 };
   if (path === "oauth2/device" || path === "oauth2/token") {
@@ -138,9 +152,13 @@ export function installMock(): void {
     const u = new URL(url);
     if (!/srvkp|boramoraboom|service-kp/.test(u.hostname)) return realFetch(input, init);
     const path = u.pathname.replace(/^\//, "");
-    const body = route(path, u.searchParams);
+    const sp = special(path, u.searchParams);
+    const status = sp ? sp[0] : 200;
+    const body = sp ? sp[1] : route(path, u.searchParams);
     const text = typeof body === "string" ? body : JSON.stringify(body);
-    return new Promise((resolve) => setTimeout(() => resolve(new Response(text, { status: 200 })), 120));
+    // OAuth calls are slow on the real server (4–12 s); 3 s is enough to see it.
+    const delay = path.indexOf("oauth2/") === 0 ? 3000 : 120;
+    return new Promise((resolve) => setTimeout(() => resolve(new Response(text, { status })), delay));
   };
   console.log("[mock] fake kino.watch API installed");
 }

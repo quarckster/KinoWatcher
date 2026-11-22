@@ -2,11 +2,13 @@
 
 export const APP_VERSION = "0.2.0";
 
-// API hosts, tried in order. The last one that worked is remembered
-// (api/hosts.ts). api.srvkp.com is the host the spike verified with CORS;
-// api.boramoraboom.ru is the mirror the KP WebApp tries first; and
-// api.service-kp.com is the host named in the official docs.
-export const API_HOSTS = ["https://api.srvkp.com", "https://api.boramoraboom.ru", "https://api.service-kp.com"];
+// API hosts, tried in order; the last one that worked is remembered
+// (api/hosts.ts). Order as the kino.pub backend recommends for clients
+// outside Russia (developers' chat, 2026-06-12): the canonical
+// api.srvkp.com, then api.srvkp.net, then the Russian-whitelist mirror
+// api.boramoraboom.ru. (api.service-kp.com from the docs is the same
+// backend as srvkp.com.)
+export const API_HOSTS = ["https://api.srvkp.com", "https://api.srvkp.net", "https://api.boramoraboom.ru"];
 
 // The Kodi add-on's public client credentials (kodi.kino.pub). TODO: ask
 // support@kino.pub for a dedicated client_id so this app shows up (and can be
@@ -20,9 +22,11 @@ export const DEVICE_INFO = {
   software: "webOS 4.5 / KinoWatcher " + APP_VERSION,
 };
 
-// Per-host request timeout. The Android app uses 5 s; a 2019 TV on Wi-Fi is
-// slower, so allow a little more before failing over to the next mirror.
-export const API_TIMEOUT_MS = 8000;
+// Per-host request timeout before failing over to the next mirror. The
+// Android app uses 5 s, but measured from the TV the API sometimes takes
+// 4–12 s to answer (the mirrors are the same backend, so failing over early
+// only adds load).
+export const API_TIMEOUT_MS = 20000;
 
 // Playback ----------------------------------------------------------------
 

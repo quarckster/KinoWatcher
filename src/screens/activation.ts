@@ -64,7 +64,7 @@ export function showActivation(onDone: () => void): void {
 
   (async () => {
     try {
-      const dc = await getDeviceCode();
+      const dc = await getDeviceCode((msg) => !cancelled && (timer.textContent = msg));
       if (cancelled) return;
       code.textContent = dc.userCode;
       uri.textContent = dc.verificationUri.replace(/^https?:\/\//, "");

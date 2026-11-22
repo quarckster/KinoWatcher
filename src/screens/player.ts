@@ -12,7 +12,7 @@ import { btn, fmtTime, h, two } from "../dom";
 import { log } from "../log";
 import { load, save } from "../storage";
 import { isTokenExpired, refreshToken } from "../api/auth";
-import { ensureLinks, episodeLabel, isSerial, resumeTime, splitTitle, streamUrl, type Episode } from "../api/items";
+import { buildPlaylist, ensureLinks, episodeLabel, getItem, isSerial, resumeTime, splitTitle, streamUrl, type Episode } from "../api/items";
 import { introSegments, type Segments } from "../api/intro";
 import { WatchReporter } from "../api/watching";
 import { nativeHlsSupported, Player, type Engine, type TrackInfo } from "../player/player";
@@ -249,7 +249,42 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     applyMemory();
     renderPills();
   };
+  // Recovery, per the kino.pub developers' chat: stream links are signed and
+  // expire after 24 h (a 403 means "fetch the item again", never "retry the
+  // same URL"), and some titles / ISPs fail with hls4 but play with hls2.
+  let recoveryStep = 0;
+  let typeOverride: StreamType | null = null;
+  const recover = async (msg: string) => {
+    recoveryStep++;
+    const t = video.currentTime > 1 ? video.currentTime : resumeTime(ep);
+    if (recoveryStep === 1) {
+      log("Playback failed (" + msg + "), fetching fresh links", "warn");
+      try {
+        const fresh = buildPlaylist(await getItem(item.id));
+        const f = fresh.filter((e) => e.season === ep.season && e.video === ep.video)[0];
+        if (f) {
+          ep.files = f.files;
+          ep.subtitles = f.subtitles;
+        }
+      } catch (e) {
+        log("items/" + item.id + ": " + e, "err");
+      }
+    } else if ((typeOverride || streamType) === "hls4") {
+      log("hls4 failed again, falling back to hls2", "warn");
+      typeOverride = "hls2";
+      toast("Поток hls4 не запустился, пробуем hls2");
+    } else {
+      toast(msg, "error", 6000);
+      showControls(enginePill);
+      return;
+    }
+    if (!stopped) startEpisode(t);
+  };
   player.onFatal = (msg) => {
+    if (!trailer && !stopped && recoveryStep < 2) {
+      recover(msg);
+      return;
+    }
     toast(msg, "error", 6000);
     showControls(enginePill);
   };
@@ -438,7 +473,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       } catch (e) {
         log("media-links: " + e, "err");
       }
-      url = streamUrl(ep, streamType, quality, load("ac3_default") === "1");
+      url = streamUrl(ep, typeOverride || streamType, quality, load("ac3_default") === "1");
       reporter = new WatchReporter(ep);
       if (isSerial(item) && item.imdb && ep.season !== undefined) {
         const forEp = ep;
@@ -463,6 +498,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     }
     idx = i;
     ep = playlist[idx];
+    recoveryStep = 0;
     if (why === "auto" || why === "outro") toast("Следующая: " + episodeLabel(ep));
     startEpisode(why === "auto" || why === "outro" ? 0 : resumeTime(ep));
   };

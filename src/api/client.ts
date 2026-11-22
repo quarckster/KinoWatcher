@@ -6,9 +6,9 @@
 import { API_TIMEOUT_MS, DEVICE_INFO } from "../config";
 import { load, save } from "../storage";
 import { log } from "../log";
-import { AuthExpired, accessToken, refreshToken } from "./auth";
+import { AuthExpired, accessToken, isTokenExpired, refreshToken } from "./auth";
 import { withFailover } from "./hosts";
-import { HttpError, request, sleep, withQuery, type Params } from "./http";
+import { HttpError, request, retryAfterMs, sleep, withQuery, type Params } from "./http";
 
 let onAuthExpired: () => void = () => {};
 
@@ -35,6 +35,17 @@ async function call(method: "GET" | "POST", path: string, params: Params = {}, o
   if (cacheKey) {
     const hit = cache[cacheKey];
     if (hit && Date.now() - hit.at < (opts.cacheMs as number)) return hit.data;
+  }
+
+  // Expired tokens are blocked with 403 (not 401) since 2026-08-21, so
+  // refresh up front instead of waiting for a 401.
+  if (isTokenExpired()) {
+    try {
+      await refreshToken();
+    } catch (re) {
+      if (re instanceof AuthExpired) onAuthExpired();
+      throw re;
+    }
   }
 
   let retried401 = false;
@@ -66,8 +77,9 @@ async function call(method: "GET" | "POST", path: string, params: Params = {}, o
       }
       if (e instanceof HttpError && e.status === 429 && attempt429 < 3) {
         attempt429++;
-        log(path + ": 429, retry " + attempt429 + " in 5s", "warn");
-        await sleep(5000);
+        const wait = retryAfterMs(e, 5000);
+        log(path + ": 429, retry " + attempt429 + " in " + wait / 1000 + "s", "warn");
+        await sleep(wait);
         continue;
       }
       throw e;

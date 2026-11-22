@@ -120,3 +120,13 @@ export function request(
     );
   });
 }
+
+/**
+ * How long a 429 asks us to wait. The body is `{"error":"rate_limit_exceeded",
+ * "retry_after":5}` (the Retry-After header isn't readable cross-origin).
+ * The backend treats a 429 as a temporary ban, so never retry sooner.
+ */
+export function retryAfterMs(e: HttpError, fallbackMs: number): number {
+  const s = e.body && Number(e.body.retry_after);
+  return s > 0 ? Math.min(s, 120) * 1000 : fallbackMs;
+}
