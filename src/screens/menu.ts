@@ -7,6 +7,7 @@ import { closeLayer, openLayer, setMenuOpener, type Layer } from "../ui/router";
 import { confirmDialog } from "../ui/components";
 import { SECTIONS } from "./sections";
 import { brand } from "../ui/brand";
+import { openSearch } from "./search";
 
 export interface MenuActions {
   home: () => void;
@@ -29,7 +30,7 @@ export function openMenu(actions: MenuActions): void {
   };
   const entry = (id: string, label: string, fn: () => void) => btn(label, go(fn), "nav-item" + (id === cur ? " current" : ""));
 
-  const items: HTMLElement[] = [entry("home", "Главная", actions.home)];
+  const items: HTMLElement[] = [entry("home", "Главная", actions.home), entry("search", "Поиск", openSearch)];
   SECTIONS.forEach((s) => items.push(entry(s.id, s.title, () => actions.section(s.id))));
   const logout = btn("Выйти из аккаунта", () => confirmDialog("Отвязать телевизор от аккаунта kino.watch?", "Выйти", actions.logout), "nav-item minor");
 

@@ -106,7 +106,204 @@
 .topbar-actions {
   position: absolute;
   right: var(--safe-x);
-  top: 48px;
+  top: 42px;
+  white-space: nowrap;
+}
+
+/* Search field look-alike (the site's header search); OK opens Search. */
+.search-pill {
+  position: absolute;
+  left: 520px;
+  top: 42px;
+  width: 760px;
+  height: 80px;
+  padding: 0 32px;
+  box-sizing: border-box;
+  border: 4px solid transparent;
+  border-radius: 40px;
+  background: var(--surface);
+  text-align: left;
+  font-size: 28px;
+  color: var(--text-3);
+}
+
+.search-pill .icon {
+  width: 40px;
+  height: 40px;
+  margin: -6px 18px 0 0;
+  color: var(--text-2);
+}
+
+.search-pill:focus {
+  border-color: var(--accent);
+  color: var(--text-2);
+}
+
+.user-bar {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* Subscription days, like the site's accent pill ("43 дн."). */
+.days-pill {
+  display: inline-block;
+  margin-right: 24px;
+  padding: 0 24px;
+  border-radius: 28px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 56px;
+  vertical-align: middle;
+}
+
+.days-pill.warn {
+  background: var(--error);
+  color: #ffffff;
+}
+
+.avatar-btn {
+  width: 80px;
+  height: 80px;
+  margin-right: 20px;
+  border: 4px solid transparent;
+  border-radius: 50%;
+  box-sizing: border-box;
+  overflow: hidden;
+  vertical-align: middle;
+  color: var(--text-2);
+}
+
+.avatar-btn .avatar-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.avatar-btn:focus {
+  border-color: var(--accent);
+  color: var(--text-1);
+}
+
+.topbar-menu {
+  margin-right: 0;
+  vertical-align: middle;
+}
+
+/* ---- search ---------------------------------------------------------------------- */
+
+.search {
+  background: var(--app-bg);
+}
+
+.search-header {
+  padding: 56px var(--safe-x) 8px;
+}
+
+.search-field {
+  position: relative;
+  width: 1200px;
+}
+
+.search-field .search-icon {
+  position: absolute;
+  left: 32px;
+  top: 22px;
+  width: 44px;
+  height: 44px;
+  color: var(--text-2);
+}
+
+.search-input {
+  display: block;
+  width: 100%;
+  height: 88px;
+  padding: 0 32px 0 96px;
+  box-sizing: border-box;
+  border: 4px solid transparent;
+  border-radius: 44px;
+  background: var(--surface);
+  color: var(--text-1);
+  font: inherit;
+  font-size: 34px;
+  outline: none;
+}
+
+.search-input:focus {
+  border-color: var(--accent);
+}
+
+.search-recent {
+  margin-top: 28px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.search-recent-label {
+  display: inline-block;
+  margin-right: 20px;
+  font-size: 26px;
+  color: var(--text-3);
+  vertical-align: middle;
+}
+
+.search-recent-label .icon {
+  margin: -4px 8px 0 0;
+}
+
+.search-status {
+  padding: 24px 0 0;
+}
+
+/* ---- account panel ----------------------------------------------------------------- */
+
+.account-head {
+  display: flex;
+  align-items: center;
+  padding: 0 56px;
+}
+
+.account-avatar {
+  display: block;
+  flex: none;
+  width: 120px;
+  height: 120px;
+  margin-right: 28px;
+  border-radius: 50%;
+  overflow: hidden;
+  color: var(--text-2);
+}
+
+.account-avatar .account-avatar-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.account-name {
+  font-size: 36px;
+  font-weight: 700;
+}
+
+.account-sub {
+  margin-top: 8px;
+  font-size: 26px;
+  color: var(--accent);
+}
+
+.account-sub.warn {
+  color: var(--warning);
+}
+
+.account-hint {
+  margin: 36px 56px 28px;
+  font-size: 24px;
+  line-height: 1.4;
+  color: var(--text-2);
 }
 
 /* ---- section grid ---------------------------------------------------------------- */

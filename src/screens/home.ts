@@ -12,6 +12,8 @@ import { focus } from "../nav/focus";
 import { openMenu, type MenuActions } from "./menu";
 import { openItem, playFromHistory } from "./item";
 import { sectionScreen } from "./section";
+import { openSearch } from "./search";
+import { userBar } from "./account";
 
 interface RowDef {
   title: string;
@@ -88,12 +90,18 @@ export function homeScreen(menu: MenuActions): Screen {
     fillRow(r.track, skeletonCards(def.wide ? 4 : 7, def.wide));
     return { def, r };
   });
-  const menuBtn = btn(h("span.pill-inner", null, icon("menu"), h("span", { text: "Меню" })), () => openMenu(menu), "pill ghost");
+  // Like the site's header: brand | search field | days left + avatar, plus
+  // the TV menu button.
+  const menuBtn = btn(icon("menu"), () => openMenu(menu), "icon-btn topbar-menu");
+  menuBtn.setAttribute("aria-label", "Меню");
+  const user = userBar(menu.logout);
+  const searchBtn = btn(h("span.search-pill-inner", null, icon("search"), h("span", { text: "Название или имя…" })), openSearch, "search-pill");
   const header = h(
     "header.topbar",
     { "data-scroll-anchor": "", "data-scroll-top": "" },
     brand(),
-    h("div.topbar-actions", null, menuBtn),
+    searchBtn,
+    h("div.topbar-actions", { "data-group": "" }, user.el, menuBtn),
   );
   const track = h("div.track.page-track", { "data-scroll": "v" }, header, rowEls.map((x) => x.r.el));
   const el = h("div.screen.home", null, h("div.page-viewport", null, track));
@@ -143,6 +151,7 @@ export function homeScreen(menu: MenuActions): Screen {
 
   return {
     el,
+    dispose: user.dispose,
     onShow: (returning) => {
       if (!returning) load(rowEls.length);
       // Back from an item or the player: refresh the progress row only.

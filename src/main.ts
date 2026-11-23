@@ -15,6 +15,7 @@ import { log } from "./log";
 import { AuthExpired, clearTokens, hasTokens, isTokenExpired, refreshToken } from "./api/auth";
 import { api, clearCache, notifyDevice, setAuthExpiredHandler } from "./api/client";
 import { logCapabilities } from "./player/player";
+import { clearUser, loadUser } from "./api/user";
 import { initRouter, push, reset } from "./ui/router";
 import { toast } from "./ui/toast";
 import { initMenu, type MenuActions } from "./screens/menu";
@@ -41,6 +42,7 @@ const menu: MenuActions = {
     api.post("device/unlink").catch((e) => log("device/unlink: " + e, "warn"));
     clearTokens();
     clearCache();
+    clearUser();
     showActivation(afterLogin);
   },
 };
@@ -53,16 +55,11 @@ function showHome(): void {
 async function afterLogin(): Promise<void> {
   notifyDevice();
   showHome();
-  api
-    .get("user")
-    .then((r) => {
-      const u = r.user || {};
-      const sub = u.subscription || {};
-      log("User " + u.username + ", subscription " + (sub.active ? sub.days + " days left" : "inactive"), "ok");
-      if (!sub.active) toast("Подписка kino.watch не активна", "error", 6000);
-      else if (Number(sub.days) <= 3) toast("Подписка закончится через " + Math.ceil(Number(sub.days)) + " дн.", "info", 6000);
-    })
-    .catch((e) => log("user: " + e, "warn"));
+  loadUser().then((u) => {
+    if (!u) return;
+    if (!u.subscriptionActive) toast("Подписка kino.watch не активна", "error", 6000);
+    else if (u.days <= 3) toast("Подписка закончится через " + u.days + " дн.", "info", 6000);
+  });
 }
 
 async function start(): Promise<void> {
