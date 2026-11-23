@@ -196,6 +196,33 @@ export const en = {
   device_load_failed: "Couldn't load the settings",
   saved_server: "Saved. New settings apply to videos within a minute",
   save_failed: "Couldn't save: {e}",
+
+  // more settings (from the Android app)
+  set_ok_pause: "OK pauses playback",
+  set_ok_pause_sub: "when the controls are hidden; otherwise OK shows them",
+  set_skip_button: "“Skip intro” and “Next episode” buttons",
+  set_skip_button_sub: "shown during the intro and the end credits",
+  set_stats: "Playback statistics",
+  set_stats_sub: "resolution, bitrate, buffer and dropped frames in the player",
+  set_controls_timeout: "Hide the player controls after",
+  timeout_never: "Never",
+  seconds_n: "{n} s",
+  set_subs_section: "Subtitles",
+  set_subs_section_sub: "How subtitles look in the player",
+  set_sub_size: "Size",
+  set_sub_color: "Colour",
+  set_sub_bg: "Background",
+  sub_size_s: "Small",
+  sub_size_m: "Medium",
+  sub_size_l: "Large",
+  sub_size_xl: "Extra large",
+  color_white: "White",
+  color_yellow: "Yellow",
+  color_green: "Green",
+  color_cyan: "Cyan",
+  bg_none: "None (outline)",
+  bg_half: "Semi-transparent",
+  bg_solid: "Solid",
 };
 
 export type Key = keyof typeof en;

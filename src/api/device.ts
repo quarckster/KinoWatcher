@@ -79,3 +79,4 @@ export async function saveDeviceSettings(s: DeviceSettings): Promise<void> {
   log("device/" + s.deviceId + "/settings ← " + JSON.stringify(form));
   await api.post("device/" + s.deviceId + "/settings", form);
 }
+

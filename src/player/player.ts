@@ -248,6 +248,25 @@ export class Player {
     return l ? l.height : 0;
   }
 
+  /** Numbers for the statistics overlay. */
+  stats(): { width: number; height: number; bitrate: number; bandwidth: number; buffer: number; dropped: number | null } {
+    const v = this.video;
+    const b = v.buffered;
+    let buffer = 0;
+    for (let i = 0; i < b.length; i++) if (b.start(i) <= v.currentTime && v.currentTime <= b.end(i)) buffer = b.end(i) - v.currentTime;
+    const q = (v as any).getVideoPlaybackQuality ? (v as any).getVideoPlaybackQuality() : null;
+    const dropped = q ? q.droppedVideoFrames : typeof (v as any).webkitDroppedFrameCount === "number" ? (v as any).webkitDroppedFrameCount : null;
+    const level = this.hls ? this.hls.levels[this.hls.currentLevel] : null;
+    return {
+      width: v.videoWidth,
+      height: v.videoHeight,
+      bitrate: level ? level.bitrate : 0,
+      bandwidth: this.hls ? this.hls.bandwidthEstimate : 0,
+      buffer,
+      dropped,
+    };
+  }
+
   /** Keep automatic quality at or below `height` (the default-quality setting). */
   capHeight(height: number): void {
     if (!this.hls) return;

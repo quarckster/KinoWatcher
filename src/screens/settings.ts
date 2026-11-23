@@ -7,7 +7,9 @@ import { log } from "../log";
 import { loadDeviceSettings, saveDeviceSettings, selectedId, EDITABLE_FLAGS, type DeviceSettings } from "../api/device";
 import { nativeHlsSupported } from "../player/player";
 import {
-  ENGINES, PLAYER_TOGGLES, QUALITIES, STREAM_TYPES, engineSetting, qualitySetting, setSetting, streamTypeSetting, toggleOn,
+  CONTROLS_TIMEOUTS, ENGINES, PLAYER_TOGGLES, QUALITIES, STREAM_TYPES, SUB_BACKGROUNDS, SUB_COLORS, SUB_SIZES,
+  applySubtitleStyle, engineSetting, qualitySetting, setSetting,
+  streamTypeSetting, subBackground, subColor, subSize, toggleOn,
   type Choice,
 } from "../settings";
 import { confirmDialog, pickOption } from "../ui/components";
@@ -15,6 +17,7 @@ import { focus } from "../nav/focus";
 import { push, type Screen } from "../ui/router";
 import { toast } from "../ui/toast";
 import { getLang, LANGUAGES, setLang, t, type Lang } from "../i18n";
+import { load } from "../storage";
 
 export function openSettings(onLogout: () => void): void {
   push(settingsScreen(onLogout));
@@ -84,8 +87,18 @@ function settingsScreen(onLogout: () => void): Screen {
     choiceRow(t("player"), t("player"), ENGINES, engineNow, (v) => setSetting("engine", v)),
     choiceRow(t("set_stream_type"), t("set_stream_type"), STREAM_TYPES, streamTypeSetting, (v) => setSetting("stream_type", v)),
     choiceRow(t("set_quality"), t("set_quality"), QUALITIES, qualitySetting, (v) => setSetting("stream_quality", v)),
+    choiceRow(t("set_controls_timeout"), t("set_controls_timeout"), CONTROLS_TIMEOUTS, () => String(load("controls_timeout_s") || "3"), (v) =>
+      setSetting("controls_timeout_s", v),
+    ),
   ];
-  PLAYER_TOGGLES.forEach((t) => player.push(toggleRow(t.label, t.sub || "", toggleOn(t.key), (_r, on) => setSetting(t.key, on))));
+  PLAYER_TOGGLES.forEach((tg) => player.push(toggleRow(tg.label, tg.sub || "", toggleOn(tg.key), (_r, on) => setSetting(tg.key, on))));
+
+  // ---- subtitles (Android app's subtitle look) ----
+  const subtitles: HTMLElement[] = [
+    choiceRow(t("set_sub_size"), t("set_sub_size"), SUB_SIZES, subSize, (v) => (setSetting("sub_size", v), applySubtitleStyle())),
+    choiceRow(t("set_sub_color"), t("set_sub_color"), SUB_COLORS, subColor, (v) => (setSetting("sub_color", v), applySubtitleStyle())),
+    choiceRow(t("set_sub_bg"), t("set_sub_bg"), SUB_BACKGROUNDS, subBackground, (v) => (setSetting("sub_bg", v), applySubtitleStyle())),
+  ];
 
   // ---- server (kino.watch, for this TV) ----
   const server = h("div.set-group");
@@ -183,6 +196,8 @@ function settingsScreen(onLogout: () => void): Screen {
     h("div.set-group.set-lang", null, languageRow()),
     sectionTitle(t("set_player_section"), t("set_player_section_sub")),
     h("div.set-group", null, player),
+    sectionTitle(t("set_subs_section"), t("set_subs_section_sub")),
+    h("div.set-group", null, subtitles),
     sectionTitle(t("set_server_section"), t("set_server_section_sub")),
     server,
     sectionTitle(t("set_device_section")),

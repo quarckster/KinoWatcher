@@ -47,6 +47,5 @@ export const MARKTIME_MIN_DELTA_S = 5;
 export const WATCHED_PERCENT = 90;
 
 // Player UI, from the Android TV app (PlayerActivity).
-export const CONTROLS_TIMEOUT_MS = 3000;
 export const SEEK_STEP_S = 10;
 export const SEEK_COMMIT_MS = 600;

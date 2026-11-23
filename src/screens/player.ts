@@ -7,7 +7,7 @@
 //   after the last key; Back hides the controls; they auto-hide after 3 s
 // - colour keys: red = audio, green = subtitles, yellow = quality (LG remote)
 
-import { CONTROLS_TIMEOUT_MS, MARKTIME_INTERVAL_MS, SEEK_COMMIT_MS, SEEK_STEP_S, type StreamType } from "../config";
+import { MARKTIME_INTERVAL_MS, SEEK_COMMIT_MS, SEEK_STEP_S, type StreamType } from "../config";
 import { btn, fmtTime, h, two } from "../dom";
 import { log } from "../log";
 import { isTokenExpired, refreshToken } from "../api/auth";
@@ -15,7 +15,7 @@ import { buildPlaylist, ensureLinks, episodeLabel, getItem, isSerial, resumeTime
 import { introSegments, type Segments } from "../api/intro";
 import { WatchReporter } from "../api/watching";
 import { nativeHlsSupported, Player, type Engine, type TrackInfo } from "../player/player";
-import { engineSetting, qualityHeight, qualitySetting, setSetting, streamTypeSetting, toggleOn } from "../settings";
+import { controlsTimeoutMs, engineSetting, qualityHeight, qualitySetting, setSetting, streamTypeSetting, toggleOn } from "../settings";
 import { findRemembered, forcedTrack, loadMemory, normalise, occurrence, saveMemory } from "../player/memory";
 import { loadSubtitleAsVtt } from "../player/subtitles";
 import { repeatCount, type Action } from "../nav/keys";
@@ -104,7 +104,8 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       h("div.p-buttons", { "data-group": "" }, prevBtn, rwBtn, playBtn, ffBtn, nextBtn),
     ),
   );
-  const el = h("div.screen.player", null, video, spinner, osd, controls, skipBtn);
+  const stats = h("div.p-stats.hidden");
+  const el = h("div.screen.player", null, video, spinner, osd, controls, skipBtn, stats);
   const player = new Player(video);
 
   // ---- state ----
@@ -126,14 +127,17 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   let externalLoaded: { [i: number]: TextTrack } = {};
   let externalActive = -1;
   let skipKind: "" | "intro" | "outro" = "";
+  let currentUrl = "";
 
   // ---- controls visibility ----
   const armHide = () => {
     clearTimeout(hideTimer);
+    const ms = controlsTimeoutMs(); // Settings: 2–20 s, or 0 = never
+    if (!ms) return;
     hideTimer = window.setTimeout(() => {
       if (hasLayer() || video.paused) return armHide();
       hideControls();
-    }, CONTROLS_TIMEOUT_MS);
+    }, ms);
   };
   const showControls = (focusEl?: HTMLElement) => {
     if (!visible) {
@@ -376,7 +380,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     }
   };
   const showSkip = (kind: "intro" | "outro") => {
-    if (skipKind === kind) return;
+    if (skipKind === kind || !toggleOn("skip_intro_button")) return;
     skipKind = kind;
     skipBtn.textContent = kind === "intro" ? i18n.t("skip_intro") : i18n.t("next_episode");
     skipBtn.classList.remove("hidden");
@@ -421,6 +425,32 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   };
   updateClock();
   const clockTimer = window.setInterval(updateClock, 15000);
+
+  // Settings → "Playback statistics" (Android app: statistic_always).
+  const showStats = toggleOn("statistic_always");
+  const updateStats = () => {
+    const st = player.stats();
+    const host = (() => {
+      try {
+        return new URL(currentUrl).hostname.split(".")[0];
+      } catch (e) {
+        return "";
+      }
+    })();
+    stats.textContent = [
+      engine === "hlsjs" ? "hls.js" : "native",
+      st.width ? st.width + "×" + st.height : "",
+      st.bitrate ? (st.bitrate / 1e6).toFixed(1) + " Mbps" : "",
+      st.bandwidth ? "bw " + (st.bandwidth / 1e6).toFixed(1) + " Mbps" : "",
+      "buf " + Math.round(st.buffer) + " s",
+      st.dropped !== null ? "drop " + st.dropped : "",
+      host,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  };
+  if (showStats) stats.classList.remove("hidden");
+  const statsTimer = showStats ? window.setInterval(updateStats, 1000) : 0;
 
   // ---- video events ----
   let reportedStart = false;
@@ -496,6 +526,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       toast(i18n.t("no_link"), "error");
       return;
     }
+    currentUrl = url;
     player.load(url, engine, startAt);
     renderPills();
   };
@@ -520,6 +551,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     clearInterval(tickTimer);
     clearInterval(progressTimer);
     clearInterval(clockTimer);
+    clearInterval(statsTimer);
     clearTimeout(hideTimer);
     clearTimeout(osdTimer);
     clearTimeout(seekTimer);
@@ -575,7 +607,11 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       }
       if (a === "enter") {
         if (skipKind) onSkip();
-        else showControls(playBtn);
+        else if (toggleOn("stop_on_click")) {
+          // Settings → "OK pauses playback" (Android app: stop_on_click).
+          player.togglePlay();
+          flash(video.paused ? i18n.t("paused") : "▶");
+        } else showControls(playBtn);
         return true;
       }
       if (a === "up" || a === "down") {
