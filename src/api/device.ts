@@ -6,6 +6,8 @@
 
 import { log } from "../log";
 import { api } from "./client";
+import { DEVICE_INFO } from "../config";
+import { save } from "../storage";
 import type { Params } from "./http";
 import { t } from "../i18n";
 
@@ -80,3 +82,12 @@ export async function saveDeviceSettings(s: DeviceSettings): Promise<void> {
   await api.post("device/" + s.deviceId + "/settings", form);
 }
 
+/**
+ * Rename this TV in the account. Like the Android app, by sending
+ * device/notify with the new title; it is remembered so the notify sent on
+ * every launch keeps it.
+ */
+export async function renameDevice(title: string): Promise<void> {
+  await api.post("device/notify", { title, hardware: DEVICE_INFO.hardware, software: DEVICE_INFO.software });
+  save("device_title", title);
+}

@@ -235,6 +235,18 @@ export const en = {
   set_hide_anime_sub: "in lists, search and on the home screen",
   set_sections_section: "Sections",
   set_sections_section_sub: "Shown in the menu and on the home screen",
+  rename_title: "Name of this TV",
+  save: "Save",
+  renamed: "Name saved",
+  speedtest: "Speed test",
+  speedtest_sub: "download speed from each CDN location",
+  speed_testing: "testing…",
+  speed_waiting: "waiting",
+  speed_mbps: "{v} Mbit/s",
+  speed_failed: "unavailable",
+  speed_best: "Fastest: {loc}. Choose it in “Server (CDN)”.",
+  loc_ams: "Amsterdam",
+  loc_msk: "Moscow",
   random_episode: "Random episode",
 };
 

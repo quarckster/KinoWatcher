@@ -2,9 +2,10 @@
 // player settings stored on this TV, and this TV's server-side settings on
 // kino.watch (CDN location, 4K / HEVC / HDR), plus the device itself.
 
-import { clear, h } from "../dom";
+import { btn, clear, h } from "../dom";
 import { log } from "../log";
-import { loadDeviceSettings, saveDeviceSettings, selectedId, EDITABLE_FLAGS, type DeviceSettings } from "../api/device";
+import { loadDeviceSettings, renameDevice, saveDeviceSettings, selectedId, EDITABLE_FLAGS, type DeviceSettings } from "../api/device";
+import { SPEED_LOCATIONS, testLocation } from "../api/speedtest";
 import { SECTIONS } from "./sections";
 import { nativeHlsSupported } from "../player/player";
 import {
@@ -13,9 +14,9 @@ import {
   streamTypeSetting, subBackground, subColor, subSize, toggleOn,
   type Choice,
 } from "../settings";
-import { confirmDialog, pickOption } from "../ui/components";
+import { confirmDialog, pickOption, promptDialog } from "../ui/components";
 import { focus } from "../nav/focus";
-import { push, type Screen } from "../ui/router";
+import { closeLayer, openLayer, push, type Layer, type Screen } from "../ui/router";
 import { toast } from "../ui/toast";
 import { getLang, LANGUAGES, setLang, t, type Lang } from "../i18n";
 import { load } from "../storage";
@@ -76,6 +77,42 @@ function choiceRow<T extends string>(label: string, title: string, choices: Choi
 /** Interface language; changing it rebuilds the screens (main.ts). */
 function languageRow(): HTMLElement {
   return choiceRow<Lang>(t("set_language"), t("set_language"), LANGUAGES, getLang, (v) => setLang(v));
+}
+
+/** Speed test panel: tests each CDN location in turn (Android app: SpeedtestActivity). */
+function openSpeedTest(): void {
+  let layer: Layer;
+  let cancelled = false;
+  const rows = SPEED_LOCATIONS.map((loc) => {
+    const value = h("span.set-value", { text: t("speed_waiting") });
+    const row = h("div.set-row.readonly", null, h("span.set-text", null, h("span.set-label", { text: t(loc.id === "ams" ? "loc_ams" : "loc_msk") })), value);
+    return { loc, row, value };
+  });
+  const close = btn(t("cancel"), () => closeLayer(layer), "option");
+  const el = h(
+    "div.layer.panel-layer.right",
+    null,
+    h("div.panel.speed-panel", null, h("h3.panel-title", { text: t("speedtest") }), h("div.speed-rows", null, rows.map((r) => r.row)), close),
+  );
+  layer = { el, initial: close, onClose: () => (cancelled = true) };
+  openLayer(layer);
+
+  (async () => {
+    let best: { name: string; mbps: number } | null = null;
+    for (let i = 0; i < rows.length && !cancelled; i++) {
+      const r = rows[i];
+      r.value.textContent = t("speed_testing");
+      try {
+        const mbps = await testLocation(r.loc);
+        r.value.textContent = t("speed_mbps", { v: mbps.toFixed(1) });
+        const name = t(r.loc.id === "ams" ? "loc_ams" : "loc_msk");
+        if (!best || mbps > best.mbps) best = { name, mbps };
+      } catch (e) {
+        r.value.textContent = t("speed_failed");
+      }
+    }
+    if (!cancelled && best) toast(t("speed_best", { loc: best.name }), "info", 6000);
+  })();
 }
 
 function sectionTitle(text: string, sub = ""): HTMLElement {
@@ -178,9 +215,21 @@ function settingsScreen(onLogout: () => void): Screen {
         ),
       );
     });
+    server.appendChild(settingRow(t("speedtest"), t("speedtest_sub"), "", openSpeedTest));
     if (keep >= 0 && server.children[keep]) focus(server.children[keep] as HTMLElement);
 
-    device.appendChild(settingRow(t("device_name"), t("device_name_sub"), s.title || "—", () => {}, "readonly"));
+    const nameRow = settingRow(t("device_name"), t("device_name_sub"), s.title || "—", () =>
+      promptDialog(t("rename_title"), s.title, (title) =>
+        renameDevice(title)
+          .then(() => {
+            s.title = title;
+            setValue(nameRow, title);
+            toast(t("renamed"));
+          })
+          .catch((e) => toast(t("save_failed", { e: String(e) }), "error")),
+      ),
+    );
+    device.appendChild(nameRow);
     device.appendChild(
       settingRow(t("unlink_tv"), t("unlink_tv_sub"), "", () => confirmDialog(t("unlink_confirm"), t("unlink"), onLogout), "danger"),
     );

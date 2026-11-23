@@ -97,9 +97,14 @@ export const api = {
 };
 
 /** Register this TV in the user's kino.watch device list (docs: after activation and on each launch). */
+/** This TV's name in the account: renamed in Settings, else the default. */
+export function deviceTitle(): string {
+  return load("device_title") || DEVICE_INFO.title;
+}
+
 export async function notifyDevice(): Promise<void> {
   try {
-    await api.post("device/notify", DEVICE_INFO);
+    await api.post("device/notify", { title: deviceTitle(), hardware: DEVICE_INFO.hardware, software: DEVICE_INFO.software });
     if (!load("device_notified")) log("device/notify sent", "ok");
     save("device_notified", "1");
   } catch (e) {

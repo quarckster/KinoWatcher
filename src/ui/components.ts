@@ -157,6 +157,32 @@ export function pickOption<T>(title: string, options: Option<T>[], selected: num
   openLayer(layer);
 }
 
+/**
+ * Text input dialog (the webOS on-screen keyboard opens on the field).
+ * OK on the field or "Save" calls onSave with the trimmed text.
+ */
+export function promptDialog(title: string, value: string, onSave: (text: string) => void): void {
+  let layer: Layer;
+  const input = h("input.focusable.dialog-input", { type: "text", value, autocomplete: "off", spellcheck: "false" }) as HTMLInputElement;
+  const submit = () => {
+    const text = input.value.trim();
+    if (!text) return;
+    closeLayer(layer);
+    onSave(text);
+  };
+  input.addEventListener("keydown", (e) => {
+    if (e.keyCode === 13) {
+      e.preventDefault();
+      submit();
+    }
+  });
+  const saveBtn = btn(t("save"), submit, "pill accent");
+  const cancelBtn = btn(t("cancel"), () => closeLayer(layer), "pill");
+  const el = h("div.layer.dialog-layer", null, h("div.dialog.wide", null, h("p.dialog-text", { text: title }), input, h("div.dialog-actions", null, cancelBtn, saveBtn)));
+  layer = { el, initial: input };
+  openLayer(layer);
+}
+
 /** Yes/No confirmation dialog. */
 export function confirmDialog(text: string, yes: string, onYes: () => void): void {
   let layer: Layer;

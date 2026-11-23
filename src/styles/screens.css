@@ -819,3 +819,11 @@
 .set-row.readonly .set-value {
   color: var(--text-1);
 }
+
+.speed-rows {
+  padding: 0 24px 24px;
+}
+
+.speed-panel .set-row {
+  min-height: 84px;
+}
