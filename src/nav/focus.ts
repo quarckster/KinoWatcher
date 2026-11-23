@@ -231,10 +231,21 @@ export function move(dir: Dir): boolean {
 // ---- Magic Remote pointer -------------------------------------------------------
 
 let pointerActive = false;
+let lastX = -1;
+let lastY = -1;
 
 export function initPointer(): void {
-  document.addEventListener("mouseover", (e) => {
-    const t = (e.target as HTMLElement).closest ? ((e.target as HTMLElement).closest(".focusable") as HTMLElement | null) : null;
+  // Follow the pointer only when it really moves. Chromium also fires
+  // mouseover (and same-position mousemoves) when content slides under a
+  // resting cursor, e.g. while a row scrolls after a key press; following
+  // those made DOWN land on a second card that happened to pass under the
+  // cursor ("two moves, the second one to the right").
+  document.addEventListener("mousemove", (e) => {
+    if (e.clientX === lastX && e.clientY === lastY) return;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    const target = e.target as HTMLElement;
+    const t = target && target.closest ? (target.closest(".focusable") as HTMLElement | null) : null;
     if (t && scope.contains(t) && document.activeElement !== t) {
       pointerActive = true;
       focus(t, false);
