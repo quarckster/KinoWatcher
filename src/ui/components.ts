@@ -184,6 +184,39 @@ export function promptDialog(title: string, value: string, onSave: (text: string
   openLayer(layer);
 }
 
+/**
+ * Side panel to pick several options (genres, countries): OK toggles the
+ * tick, "Done" (or Back) applies the selection.
+ */
+export function pickMany<T>(title: string, options: Option<T>[], selected: T[], onDone: (values: T[]) => void): void {
+  let layer: Layer;
+  const chosen = options.map((o) => selected.indexOf(o.value) !== -1);
+  const apply = () => onDone(options.filter((_, i) => chosen[i]).map((o) => o.value));
+  const items = options.map((o, i) => {
+    const mark = h("span.option-check");
+    const b = btn(h("span.option-inner", null, mark, h("span.option-label", { text: o.label })), () => {
+      chosen[i] = !chosen[i];
+      paint(b, mark, i);
+    }, "option multi");
+    paint(b, mark, i);
+    return b;
+  });
+  function paint(b: HTMLElement, mark: HTMLElement, i: number): void {
+    b.classList.toggle("selected", chosen[i]);
+    clear(mark);
+    if (chosen[i]) mark.appendChild(icon("check", "icon"));
+  }
+  const done = btn(t("done"), () => closeLayer(layer), "option done-option");
+  const list = h("div.track.panel-list", { "data-scroll": "v", "data-line": "300" }, items);
+  const el = h(
+    "div.layer.panel-layer.right",
+    null,
+    h("div.panel", null, h("h3.panel-title", { text: title }), done, h("div.panel-viewport", null, list)),
+  );
+  layer = { el, initial: items[0] || done, onClose: apply };
+  openLayer(layer);
+}
+
 /** Yes/No confirmation dialog. */
 export function confirmDialog(text: string, yes: string, onYes: () => void): void {
   let layer: Layer;

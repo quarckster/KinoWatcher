@@ -12,66 +12,18 @@ import {
   ACCENTS, CONTROLS_TIMEOUTS, ENGINES, PLAYER_TOGGLES, QUALITIES, STREAM_TYPES, SUB_BACKGROUNDS, SUB_COLORS, SUB_SIZES,
   START_SCREENS, accentSetting, applyAccent, startScreenSetting, applySubtitleStyle, engineSetting, hiddenSections, qualitySetting, setSectionHidden, setSetting,
   streamTypeSetting, subBackground, subColor, subSize, toggleOn,
-  type Choice,
 } from "../settings";
 import { confirmDialog, pickOption, promptDialog } from "../ui/components";
 import { focus } from "../nav/focus";
 import { closeLayer, openLayer, push, type Layer, type Screen } from "../ui/router";
 import { toast } from "../ui/toast";
+import { choiceRow, setValue, settingRow, toggleRow } from "../ui/rows";
 import { getLang, LANGUAGES, setLang, t, type Lang } from "../i18n";
 import { load } from "../storage";
 import { clearCache } from "../api/client";
 
 export function openSettings(onLogout: () => void): void {
   push(settingsScreen(onLogout));
-}
-
-/** A settings row: label (+ description) on the left, value on the right. */
-function settingRow(label: string, sub: string, value: string, onClick: () => void, cls = ""): HTMLElement {
-  const v = h("span.set-value", { text: value });
-  const row = h(
-    "button.focusable.set-row" + (cls ? "." + cls : ""),
-    { onclick: onClick },
-    h("span.set-text", null, h("span.set-label", { text: label }), sub ? h("span.set-sub", { text: sub }) : null),
-    v,
-  );
-  (row as any)._value = v;
-  return row;
-}
-
-function setValue(row: HTMLElement, text: string): void {
-  ((row as any)._value as HTMLElement).textContent = text;
-}
-
-function toggleRow(label: string, sub: string, on: boolean, onFlip: (row: HTMLElement, on: boolean) => void): HTMLElement {
-  let state = on;
-  const row = settingRow(label, sub, "", () => {
-    state = !state;
-    paint();
-    onFlip(row, state);
-  }, "toggle");
-  const paint = () => {
-    row.classList.toggle("on", state);
-    setValue(row, state ? t("on") : t("off"));
-  };
-  (row as any)._set = (v: boolean) => {
-    state = v;
-    paint();
-  };
-  paint();
-  return row;
-}
-
-function choiceRow<T extends string>(label: string, title: string, choices: Choice<T>[], current: () => T, onPick: (v: T) => void): HTMLElement {
-  const labelOf = (v: T) => (choices.filter((c) => c.value === v)[0] || { label: v }).label;
-  const row = settingRow(label, "", labelOf(current()), () => {
-    const cur = current();
-    pickOption(title, choices.map((c) => ({ label: c.label, sub: c.sub, value: c.value })), choices.map((c) => c.value).indexOf(cur), (v) => {
-      onPick(v);
-      setValue(row, labelOf(v));
-    });
-  });
-  return row;
 }
 
 /** Interface language; changing it rebuilds the screens (main.ts). */

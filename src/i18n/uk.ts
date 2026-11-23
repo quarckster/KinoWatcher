@@ -185,6 +185,9 @@ export const uk: Dict = {
   saved_server: "Збережено. Нові налаштування застосуються до відео протягом хвилини",
   save_failed: "Не вдалося зберегти: {e}",
 
+  // pickers
+  done: "Готово",
+
   // Я смотрю, history, bookmarks
   nav_watching: "Я дивлюся",
   nav_history: "Історія",

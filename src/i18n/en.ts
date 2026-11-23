@@ -197,6 +197,9 @@ export const en = {
   saved_server: "Saved. New settings apply to videos within a minute",
   save_failed: "Couldn't save: {e}",
 
+  // pickers
+  done: "Done",
+
   // Я смотрю, history, bookmarks
   nav_watching: "Watching",
   nav_history: "History",
