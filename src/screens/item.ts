@@ -17,6 +17,7 @@ import { icon } from "../ui/icons";
 import { openEpisodes } from "./episodes";
 import { startPlayer, startTrailer } from "./player";
 import { pickBookmarkFolder } from "./library";
+import { castRow } from "./cast";
 
 export function openItem(id: number): void {
   push(itemScreen(id));
@@ -147,6 +148,11 @@ export function itemScreen(id: number): Screen {
     hero.appendChild(h("div.actions-wrap", null, h("div.actions", { "data-group": "" }, actions), hint));
 
     clear(more);
+    const cast = castRow(item);
+    if (cast) {
+      more.appendChild(cast.el);
+      fillRow(cast.track, cast.cards);
+    }
     const similar = row(t("similar"));
     fillRow(similar.track, skeletonCards(7));
     more.appendChild(similar.el);

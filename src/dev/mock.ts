@@ -75,6 +75,8 @@ function detail(id: number): any {
     in_watchlist: id % 4 === 0,
     trailer: { id: 1, url: TEST_STREAM },
     duration: { total: 6340, average: 634 },
+    cast: "Киану Ривз, Лоренс Фишберн, Кэрри-Энн Мосс, Хьюго Уивинг, Джо Пантольяно",
+    director: "Лана Вачовски, Лилли Вачовски",
   });
   if (b.type === "serial") {
     item.seasons = [1, 2, 3].map((s) => ({

@@ -98,6 +98,8 @@ export const ru: Dict = {
   poor_quality: "Низкое качество видео",
   finished: "Завершён",
   ongoing: "Выходит",
+  cast_row: "Актёры и режиссёры",
+  role_director: "Режиссёр",
   similar: "Похожие",
   already_voted: "Вы уже голосовали",
   vote_thanks: "Спасибо за голос! Нравится: {p}, не нравится: {n}",

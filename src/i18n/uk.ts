@@ -98,6 +98,8 @@ export const uk: Dict = {
   poor_quality: "Низька якість відео",
   finished: "Завершено",
   ongoing: "Виходить",
+  cast_row: "Актори та режисери",
+  role_director: "Режисер",
   similar: "Схожі",
   already_voted: "Ви вже голосували",
   vote_thanks: "Дякуємо за голос! Подобається: {p}, не подобається: {n}",

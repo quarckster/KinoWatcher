@@ -107,6 +107,8 @@ export const en = {
   poor_quality: "Low video quality",
   finished: "Finished",
   ongoing: "Ongoing",
+  cast_row: "Cast & crew",
+  role_director: "Director",
   similar: "Similar",
   already_voted: "You have already voted",
   vote_thanks: "Thanks for voting! Likes: {p}, dislikes: {n}",

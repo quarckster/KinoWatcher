@@ -773,3 +773,32 @@ button {
   font-weight: 700;
   background: var(--surface-high);
 }
+
+/* Cast & crew row (item page): 3:4 portraits, initials when there's no photo. */
+.person-card {
+  width: 200px;
+}
+
+.person-card .frame {
+  width: 200px;
+  height: 266px;
+  background: var(--surface-high);
+}
+
+.person-initials {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  margin-top: -36px;
+  text-align: center;
+  font-size: 56px;
+  font-weight: 700;
+  color: var(--text-3);
+}
+
+.person-card .person-photo {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
