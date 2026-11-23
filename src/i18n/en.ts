@@ -197,7 +197,7 @@ export const en = {
   saved_server: "Saved. New settings apply to videos within a minute",
   save_failed: "Couldn't save: {e}",
 
-  // filter
+  // filter, collections, TV
   done: "Done",
   nav_filter: "Filter",
   filter_results: "Filter results",
@@ -224,6 +224,14 @@ export const en = {
   f_show: "Show results",
   f_reset: "Reset",
   f_more: "+{n}",
+  nav_collections: "Collections",
+  tab_updated: "Updated",
+  tab_views: "Most viewed",
+  collections_empty: "No collections",
+  nav_tv: "TV",
+  tv_title: "TV channels",
+  tv_empty: "No channels right now",
+  live: "Live",
 
   // Я смотрю, history, bookmarks
   nav_watching: "Watching",

@@ -30,6 +30,8 @@ interface PlayerOpts {
   fromStart?: boolean;
   /** Play this URL as a trailer: no reporting, no playlist. */
   trailerUrl?: string;
+  /** Subtitle line for such a stream (default "Trailer"; "Live" for TV). */
+  label?: string;
 }
 
 /** `fromStart`: ignore resume points (random episode). */
@@ -43,6 +45,15 @@ export function startTrailer(item: any, url: string): void {
     watching: { status: -1, time: 0 }, files: [], subtitles: [], audios: [],
   };
   push(playerScreen(item, [ep], 0, { trailerUrl: url }));
+}
+
+/** A live TV channel: plays like a trailer (no progress reporting), labelled "Live". */
+export function startLive(title: string, url: string): void {
+  const ep: Episode = {
+    itemId: 0, mediaId: 0, video: 1, episodeTitle: "", thumbnail: "", duration: 0,
+    watching: { status: -1, time: 0 }, files: [], subtitles: [], audios: [],
+  };
+  push(playerScreen({ id: 0, title }, [ep], 0, { trailerUrl: url, label: i18n.t("live") }));
 }
 
 function defaultEngine(): Engine {
@@ -487,7 +498,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   // ---- loading episodes ----
   const setTitles = () => {
     subtitle.textContent = trailer
-      ? i18n.t("trailer")
+      ? opts.label || i18n.t("trailer")
       : playlist.length > 1 || ep.season !== undefined
         ? episodeLabel(ep) + (ep.episodeTitle ? " · " + ep.episodeTitle : "")
         : "";

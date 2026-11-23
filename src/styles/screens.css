@@ -932,3 +932,47 @@
   margin: 8px 0 28px;
   white-space: nowrap;
 }
+
+/* ---- collections / TV ----------------------------------------------------------- */
+
+.collections-grid .collection-card,
+.collections-grid .card.skeleton.wide {
+  width: 400px;
+  margin: 0 42px 44px 0;
+}
+
+.collections-grid .collection-card:nth-child(4n),
+.collections-grid .card.skeleton.wide:nth-child(4n) {
+  margin-right: 0;
+}
+
+.collections-grid .collection-card .frame,
+.collections-grid .card.skeleton.wide .frame {
+  width: 400px;
+  height: 225px;
+}
+
+.channel-card {
+  width: 256px;
+  margin: 0 38px 44px 0;
+}
+
+.channel-card:nth-child(6n) {
+  margin-right: 0;
+}
+
+.channel-card .frame {
+  width: 256px;
+  height: 160px;
+  background: var(--surface-high);
+}
+
+.channel-card .channel-logo {
+  position: absolute;
+  top: 20px;
+  left: 20px;
+  width: 216px;
+  height: 120px;
+  border-radius: 0;
+  object-fit: contain;
+}

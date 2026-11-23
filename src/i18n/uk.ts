@@ -185,7 +185,7 @@ export const uk: Dict = {
   saved_server: "Збережено. Нові налаштування застосуються до відео протягом хвилини",
   save_failed: "Не вдалося зберегти: {e}",
 
-  // filter
+  // filter, collections, TV
   done: "Готово",
   nav_filter: "Фільтр",
   filter_results: "Результати фільтра",
@@ -212,6 +212,14 @@ export const uk: Dict = {
   f_show: "Показати",
   f_reset: "Скинути",
   f_more: "+{n}",
+  nav_collections: "Добірки",
+  tab_updated: "Оновлені",
+  tab_views: "За переглядами",
+  collections_empty: "Добірок немає",
+  nav_tv: "ТБ",
+  tv_title: "ТБ-канали",
+  tv_empty: "Зараз каналів немає",
+  live: "Пряма трансляція",
 
   // Я смотрю, history, bookmarks
   nav_watching: "Я дивлюся",

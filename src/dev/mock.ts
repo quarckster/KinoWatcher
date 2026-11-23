@@ -162,6 +162,21 @@ function route(path: string, q: URLSearchParams): any {
     return { status: 200, items: ["Драма", "Комедия", "Триллер", "Боевик", "Фантастика", "Ужасы", "Мелодрама", "Детектив"].map((title, i) => ({ id: i + 1, title })) };
   }
   if (path === "v1/countries") return { status: 200, items: ["США", "Россия", "Великобритания", "Франция", "Япония", "Корея"].map((title, i) => ({ id: i + 1, title })) };
+  if (path === "v1/collections") {
+    const page = Number(q.get("page")) || 1;
+    return {
+      status: 200,
+      items: [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ id: page * 10 + i, title: "Подборка " + (page * 10 + i), posters: { medium: poster(500 + page * 10 + i, 480, 270) } })),
+      pagination: { total: 2, current: page },
+    };
+  }
+  if (path === "v1/collections/view") return { status: 200, items: list(400, 10) };
+  if (path === "v1/tv") {
+    return {
+      status: 200,
+      channels: ["Спорт 1", "Спорт 2", "Евро 2028", "Кино ТВ"].map((title, i) => ({ id: i + 1, title, logos: { s: poster(900 + i, 200, 120), m: poster(900 + i, 400, 240) }, stream: TEST_STREAM })),
+    };
+  }
   if (path === "v1/bookmarks") {
     return { status: 200, items: [{ id: 1, title: "Посмотреть позже", count: 12 }, { id: 2, title: "Для детей", count: 3 }, { id: 3, title: "Любимое", count: 25 }] };
   }

@@ -185,7 +185,7 @@ export const ru: Dict = {
   saved_server: "Сохранено. Новые настройки применятся к видео в течение минуты",
   save_failed: "Не удалось сохранить: {e}",
 
-  // filter
+  // filter, collections, TV
   done: "Готово",
   nav_filter: "Фильтр",
   filter_results: "Результаты фильтра",
@@ -212,6 +212,14 @@ export const ru: Dict = {
   f_show: "Показать",
   f_reset: "Сбросить",
   f_more: "+{n}",
+  nav_collections: "Подборки",
+  tab_updated: "Обновлённые",
+  tab_views: "Просматриваемые",
+  collections_empty: "Подборок нет",
+  nav_tv: "ТВ",
+  tv_title: "ТВ-каналы",
+  tv_empty: "Сейчас каналов нет",
+  live: "Прямой эфир",
 
   // Я смотрю, history, bookmarks
   nav_watching: "Я смотрю",

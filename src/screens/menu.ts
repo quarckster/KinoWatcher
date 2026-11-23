@@ -10,6 +10,7 @@ import { brand } from "../ui/brand";
 import { openSearch } from "./search";
 import { openBookmarks, openHistory, openWatching } from "./library";
 import { openFilter } from "./filter";
+import { openCollections, openTv } from "./catalog";
 import { openSettings } from "./settings";
 import { hiddenSections } from "../settings";
 import { t } from "../i18n";
@@ -46,6 +47,8 @@ export function openMenu(actions: MenuActions): void {
   ];
   const hidden = hiddenSections(); // Settings → Sections
   SECTIONS.filter((s) => hidden.indexOf(s.id) === -1).forEach((s) => items.push(entry(s.id, s.title, () => actions.section(s.id))));
+  // Android app drawer, group 3: collections and TV.
+  items.push(entry("collections", t("nav_collections"), openCollections), entry("tv", t("nav_tv"), openTv));
   const settings = entry("settings", t("nav_settings"), () => openSettings(actions.logout));
   const logout = btn(t("sign_out"), () => confirmDialog(t("unlink_confirm"), t("sign_out"), actions.logout), "nav-item minor");
 
