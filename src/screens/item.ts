@@ -16,6 +16,7 @@ import { toast } from "../ui/toast";
 import { icon } from "../ui/icons";
 import { openEpisodes } from "./episodes";
 import { startPlayer, startTrailer } from "./player";
+import { pickBookmarkFolder } from "./library";
 
 export function openItem(id: number): void {
   push(itemScreen(id));
@@ -108,6 +109,7 @@ export function itemScreen(id: number): Screen {
     actions.push(
       iconButton("like", t("like"), () => doVote(true)),
       iconButton("dislike", t("dislike"), () => doVote(false)),
+      iconButton("bookmark", t("nav_bookmarks"), () => pickBookmarkFolder(item)),
     );
     if (!serial) {
       const watched = playlist.length > 0 && playlist.every((e) => e.watching.status === 1);
