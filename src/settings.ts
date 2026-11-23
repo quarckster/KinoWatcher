@@ -74,11 +74,14 @@ export const PLAYER_TOGGLES: Toggle[] = [
   { key: "statistic_always", get label() { return t("set_stats"); }, get sub() { return t("set_stats_sub"); }, def: false },
 ];
 
+/** Toggles outside the player group, with their defaults. */
+const OTHER_TOGGLES: { [key: string]: boolean } = { hide_anime: false };
+
 export function toggleOn(key: string): boolean {
   const tg = PLAYER_TOGGLES.filter((x) => x.key === key)[0];
   const v = load(key);
   if (v !== null) return v === "1";
-  return tg ? tg.def : false;
+  return tg ? tg.def : !!OTHER_TOGGLES[key];
 }
 
 // ---- player controls ----
@@ -141,6 +144,45 @@ export function applySubtitleStyle(): void {
   }
   el.textContent = "video::cue { font-size: " + subSize() + "px; color: " + subColor() + "; background-color: " + bg + "; " + shadow + " }";
 }
+
+// ---- interface ----
+
+/** Accent colours: the site's green (default) and the Android app's options. */
+export const ACCENTS: (Choice<string> & { accent: string; on: string })[] = [
+  { value: "green", accent: "#2ac07f", on: "#0d1a14", get label() { return t("accent_green"); } },
+  { value: "yellow", accent: "#ffc800", on: "#111111", get label() { return t("accent_yellow"); } },
+  { value: "gray", accent: "#e0e0e0", on: "#111111", get label() { return t("accent_gray"); } },
+  { value: "blue", accent: "#2b5278", on: "#ffffff", get label() { return t("accent_blue"); } },
+];
+
+export const accentSetting = () => choice("accent_color", ACCENTS, "green");
+
+export function applyAccent(): void {
+  const a = ACCENTS.filter((x) => x.value === accentSetting())[0];
+  const root = document.documentElement.style;
+  root.setProperty("--accent", a.accent);
+  root.setProperty("--on-accent", a.on);
+  root.setProperty("--on-accent-row", a.on);
+}
+
+/** Sections hidden from the menu and the home screen (Android app: menu_items). */
+export function hiddenSections(): string[] {
+  try {
+    const v = JSON.parse(load("hidden_sections") || "[]");
+    return Array.isArray(v) ? v.filter((x) => typeof x === "string") : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+export function setSectionHidden(id: string, hidden: boolean): void {
+  const list = hiddenSections().filter((x) => x !== id);
+  if (hidden) list.push(id);
+  save("hidden_sections", JSON.stringify(list));
+}
+
+/** Android app: "anime" — hide genre 25 from lists. */
+export const ANIME_GENRE = 25;
 
 export function setSetting(key: string, value: string | boolean): void {
   save(key, typeof value === "boolean" ? (value ? "1" : "0") : value);

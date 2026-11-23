@@ -225,6 +225,16 @@ export const en = {
   bg_none: "None (outline)",
   bg_half: "Semi-transparent",
   bg_solid: "Solid",
+  set_interface_section: "Interface",
+  set_accent: "Accent colour",
+  accent_green: "Green (kino.watch)",
+  accent_yellow: "Yellow (Android app)",
+  accent_gray: "Grey",
+  accent_blue: "Blue",
+  set_hide_anime: "Hide anime",
+  set_hide_anime_sub: "in lists, search and on the home screen",
+  set_sections_section: "Sections",
+  set_sections_section_sub: "Shown in the menu and on the home screen",
   random_episode: "Random episode",
 };
 

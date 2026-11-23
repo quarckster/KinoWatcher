@@ -14,12 +14,15 @@ import { openItem, playFromHistory } from "./item";
 import { sectionScreen } from "./section";
 import type { TabId } from "./sections";
 import { t, type Key } from "../i18n";
+import { hiddenSections } from "../settings";
 import { openSearch } from "./search";
 import { userBar } from "./account";
 
 interface RowDef {
   title: Key;
   wide?: boolean;
+  /** The catalogue section this row belongs to (hidden with it in Settings). */
+  section?: string;
   load: () => Promise<HTMLElement[]>;
 }
 
@@ -78,6 +81,7 @@ function moreTile(section: string, tab: TabId): HTMLElement {
 const ROWS: RowDef[] = ([{ title: "row_continue", wide: true, load: continueCards }] as RowDef[]).concat(
   SITE_ROWS.map((r) => ({
     title: r.title,
+    section: r.section,
     load: () =>
       (r.shortcut
         ? listShortcut(r.shortcut, { type: r.type, perpage: SITE_ROW_SIZE })
@@ -87,7 +91,8 @@ const ROWS: RowDef[] = ([{ title: "row_continue", wide: true, load: continueCard
 );
 
 export function homeScreen(menu: MenuActions): Screen {
-  const rowEls = ROWS.map((def) => {
+  const hidden = hiddenSections();
+  const rowEls = ROWS.filter((def) => !def.section || hidden.indexOf(def.section) === -1).map((def) => {
     const r = row(t(def.title));
     fillRow(r.track, skeletonCards(def.wide ? 4 : 7, def.wide));
     return { def, r };

@@ -5,10 +5,11 @@
 import { clear, h } from "../dom";
 import { log } from "../log";
 import { loadDeviceSettings, saveDeviceSettings, selectedId, EDITABLE_FLAGS, type DeviceSettings } from "../api/device";
+import { SECTIONS } from "./sections";
 import { nativeHlsSupported } from "../player/player";
 import {
-  CONTROLS_TIMEOUTS, ENGINES, PLAYER_TOGGLES, QUALITIES, STREAM_TYPES, SUB_BACKGROUNDS, SUB_COLORS, SUB_SIZES,
-  applySubtitleStyle, engineSetting, qualitySetting, setSetting,
+  ACCENTS, CONTROLS_TIMEOUTS, ENGINES, PLAYER_TOGGLES, QUALITIES, STREAM_TYPES, SUB_BACKGROUNDS, SUB_COLORS, SUB_SIZES,
+  accentSetting, applyAccent, applySubtitleStyle, engineSetting, hiddenSections, qualitySetting, setSectionHidden, setSetting,
   streamTypeSetting, subBackground, subColor, subSize, toggleOn,
   type Choice,
 } from "../settings";
@@ -18,6 +19,7 @@ import { push, type Screen } from "../ui/router";
 import { toast } from "../ui/toast";
 import { getLang, LANGUAGES, setLang, t, type Lang } from "../i18n";
 import { load } from "../storage";
+import { clearCache } from "../api/client";
 
 export function openSettings(onLogout: () => void): void {
   push(settingsScreen(onLogout));
@@ -99,6 +101,17 @@ function settingsScreen(onLogout: () => void): Screen {
     choiceRow(t("set_sub_color"), t("set_sub_color"), SUB_COLORS, subColor, (v) => (setSetting("sub_color", v), applySubtitleStyle())),
     choiceRow(t("set_sub_bg"), t("set_sub_bg"), SUB_BACKGROUNDS, subBackground, (v) => (setSetting("sub_bg", v), applySubtitleStyle())),
   ];
+
+  // ---- interface ----
+  const iface: HTMLElement[] = [
+    choiceRow(t("set_accent"), t("set_accent"), ACCENTS, accentSetting, (v) => (setSetting("accent_color", v), applyAccent())),
+    toggleRow(t("set_hide_anime"), t("set_hide_anime_sub"), toggleOn("hide_anime"), (_r, on) => {
+      setSetting("hide_anime", on);
+      clearCache();
+    }),
+  ];
+  const hidden = hiddenSections();
+  const sections = SECTIONS.map((sec) => toggleRow(sec.title, "", hidden.indexOf(sec.id) === -1, (_r, on) => setSectionHidden(sec.id, !on)));
 
   // ---- server (kino.watch, for this TV) ----
   const server = h("div.set-group");
@@ -194,6 +207,10 @@ function settingsScreen(onLogout: () => void): Screen {
     { "data-scroll": "v", "data-line": "240" },
     h("h1.section-title", { text: t("settings"), "data-scroll-top": "" }),
     h("div.set-group.set-lang", null, languageRow()),
+    sectionTitle(t("set_interface_section")),
+    h("div.set-group", null, iface),
+    sectionTitle(t("set_sections_section"), t("set_sections_section_sub")),
+    h("div.set-group", null, sections),
     sectionTitle(t("set_player_section"), t("set_player_section_sub")),
     h("div.set-group", null, player),
     sectionTitle(t("set_subs_section"), t("set_subs_section_sub")),

@@ -6,6 +6,7 @@ import { clear, h } from "../dom";
 import { log } from "../log";
 import { load, save } from "../storage";
 import { api } from "../api/client";
+import { visibleItems } from "../api/items";
 import { chip, posterCard } from "../ui/components";
 import { icon } from "../ui/icons";
 import { loadImages } from "../ui/lazy";
@@ -89,7 +90,7 @@ function searchScreen(): Screen {
       .get("items/search", { q, perpage: 48 })
       .then((r) => {
         if (gen !== generation) return;
-        const items: any[] = r.items || [];
+        const items: any[] = visibleItems(r.items || []);
         clear(grid);
         resetTrack(track);
         status.textContent = items.length ? t("search_found", { n: items.length }) : t("search_nothing", { q });

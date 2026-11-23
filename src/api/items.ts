@@ -5,6 +5,7 @@ import { log } from "../log";
 import { api } from "./client";
 import type { Params } from "./http";
 import { t } from "../i18n";
+import { ANIME_GENRE, toggleOn } from "../settings";
 
 export interface MediaFile {
   quality: string;
@@ -83,10 +84,16 @@ export async function getItem(id: number | string): Promise<any> {
   return (await api.get("items/" + id, { nolinks: 0 })).item;
 }
 
+/** Settings → "Hide anime" (Android app: anime): drop genre 25 from lists. */
+export function visibleItems(items: any[]): any[] {
+  if (!toggleOn("hide_anime")) return items;
+  return items.filter((it) => !(it.genres || []).some((g: any) => Number(g.id) === ANIME_GENRE));
+}
+
 function toList(resp: any, page: number): ListResult {
   const p = resp.pagination || {};
   return {
-    items: resp.items || [],
+    items: visibleItems(resp.items || []),
     page,
     pages: Number(p.total) || (resp.items && resp.items.length ? page : 0),
   };
@@ -107,7 +114,7 @@ export async function listShortcut(shortcut: "fresh" | "popular" | "hot", params
 }
 
 export async function similarItems(id: number): Promise<any[]> {
-  return (await api.get("items/similar", { id }, { cacheMs: LIST_CACHE_MS })).items || [];
+  return visibleItems((await api.get("items/similar", { id }, { cacheMs: LIST_CACHE_MS })).items || []);
 }
 
 export async function watchingSerials(subscribed: 0 | 1): Promise<any[]> {
