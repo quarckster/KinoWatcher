@@ -12,9 +12,10 @@ The design and behaviour follow the official kino.watch **Android TV** app
   [kinoapi.com](https://kinoapi.com/), the Android app, the "KP WebApp" PWA and
   the Kodi add-on
 
-**Status: Phase 1.** Activation, home rows, catalogue sections, item page,
-seasons and episodes, and the player. Phase 2 is still to do: Я смотрю,
-history, bookmarks, search, filters, collections, TV channels and settings.
+**Status: Phase 2 in progress.** Done: activation, home rows (as on the
+site), catalogue sections, item page, seasons and episodes, the player,
+search, settings, Я смотрю, history and bookmarks. Still to do: filters,
+collections and TV channels.
 
 ## Develop (desktop Chrome)
 

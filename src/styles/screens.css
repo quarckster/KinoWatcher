@@ -827,3 +827,88 @@
 .speed-panel .set-row {
   min-height: 84px;
 }
+
+/* ---- Я смотрю / history / bookmarks ------------------------------------------------ */
+
+.history-grid .history-card {
+  width: 400px;
+  margin: 0 42px 44px 0;
+}
+
+.history-grid .history-card:nth-child(4n) {
+  margin-right: 0;
+}
+
+.history-grid .history-card .frame {
+  width: 400px;
+  height: 225px;
+}
+
+.history-grid .card.skeleton.wide {
+  width: 400px;
+  margin: 0 42px 44px 0;
+}
+
+.history-grid .card.skeleton.wide .frame {
+  width: 400px;
+  height: 225px;
+}
+
+.folder-card {
+  width: 256px;
+  margin: 0 38px 44px 0;
+}
+
+.folder-card:nth-child(6n) {
+  margin-right: 0;
+}
+
+.folder-card .frame {
+  width: 256px;
+  height: 200px;
+  background: var(--surface);
+}
+
+.folder-inner {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  transform: translateY(-50%);
+  text-align: center;
+  color: var(--text-2);
+}
+
+.folder-inner .icon {
+  display: block;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 10px;
+}
+
+.folder-count {
+  font-size: 22px;
+}
+
+.folder-card:focus .folder-inner {
+  color: var(--text-1);
+}
+
+.new-folder .folder-inner .icon {
+  color: var(--accent);
+}
+
+/* Room for the footer hint under grids that have one. */
+.watching .grid,
+.history .grid,
+.bookmarks .grid {
+  padding-bottom: 140px;
+}
+
+.section .footer-hint {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 28px var(--safe-x) 32px;
+  background: linear-gradient(0deg, var(--app-bg) 65%, rgba(25, 27, 27, 0));
+}

@@ -50,7 +50,8 @@ function flags(item: any): HTMLElement | null {
  * Poster card like the kino.watch site's: 2:3 poster with flags on top and
  * rating pills at the bottom, title and original title underneath.
  */
-export function posterCard(item: any, onClick: () => void, cls = ""): HTMLElement {
+/** `sub` replaces the line under the title (default: original title or year). */
+export function posterCard(item: any, onClick: () => void, cls = "", sub?: string): HTMLElement {
   const img = h("img.poster", { alt: "" }) as HTMLImageElement;
   img.addEventListener("error", () => img.classList.add("broken"));
   deferSrc(img, posterUrl(item, "medium"));
@@ -67,17 +68,17 @@ export function posterCard(item: any, onClick: () => void, cls = ""): HTMLElemen
       ratingPills(item),
     ),
     h("div.card-title", { text: title }),
-    h("div.card-sub", { text: original || (item.year ? String(item.year) : "") }),
+    h("div.card-sub", { text: sub !== undefined ? sub : original || (item.year ? String(item.year) : "") }),
   );
 }
 
 /** Wide 16:9 card with a progress bar ("Продолжить просмотр"). */
-export function wideCard(image: string, title: string, sub: string, progress: number, onClick: () => void): HTMLElement {
+export function wideCard(image: string, title: string, sub: string, progress: number, onClick: () => void, cls = ""): HTMLElement {
   const img = h("img.thumb", { alt: "" }) as HTMLImageElement;
   img.addEventListener("error", () => img.classList.add("broken"));
   deferSrc(img, image);
   return h(
-    "button.focusable.card.wide",
+    "button.focusable.card.wide" + (cls ? "." + cls : ""),
     { onclick: onClick },
     h(
       "div.frame",

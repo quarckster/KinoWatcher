@@ -8,6 +8,7 @@ import { confirmDialog } from "../ui/components";
 import { SECTIONS } from "./sections";
 import { brand } from "../ui/brand";
 import { openSearch } from "./search";
+import { openBookmarks, openHistory, openWatching } from "./library";
 import { openSettings } from "./settings";
 import { hiddenSections } from "../settings";
 import { t } from "../i18n";
@@ -33,7 +34,14 @@ export function openMenu(actions: MenuActions): void {
   };
   const entry = (id: string, label: string, fn: () => void) => btn(label, go(fn), "nav-item" + (id === cur ? " current" : ""));
 
-  const items: HTMLElement[] = [entry("home", t("nav_home"), actions.home), entry("search", t("nav_search"), openSearch)];
+  const items: HTMLElement[] = [
+    entry("home", t("nav_home"), actions.home),
+    entry("search", t("nav_search"), openSearch),
+    // The user's lists, as at the top of the Android app's drawer.
+    entry("watching", t("nav_watching"), openWatching),
+    entry("history", t("nav_history"), openHistory),
+    entry("bookmarks", t("nav_bookmarks"), openBookmarks),
+  ];
   const hidden = hiddenSections(); // Settings → Sections
   SECTIONS.filter((s) => hidden.indexOf(s.id) === -1).forEach((s) => items.push(entry(s.id, s.title, () => actions.section(s.id))));
   const settings = entry("settings", t("nav_settings"), () => openSettings(actions.logout));

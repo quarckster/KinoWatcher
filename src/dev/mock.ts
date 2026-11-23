@@ -145,15 +145,25 @@ function route(path: string, q: URLSearchParams): any {
     return { status: 200, items: list(1, 60).filter((i) => i.title.toLowerCase().indexOf(term) !== -1).slice(0, 48) };
   }
   if (path === "v1/history") {
+    const ids = [2, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30];
     return {
       status: 200,
-      history: [2, 3, 6].map((id) => ({
+      history: ids.map((id, i) => ({
         time: 300,
+        last_seen: Math.floor(Date.now() / 1000) - i * 86400,
         item: brief(id),
-        media: { number: 3, snumber: id % 2 === 0 ? 2 : 0, duration: 634, thumbnail: poster(id * 10 + 3, 480, 270) },
+        media: { id: id * 1000 + 3, number: 3, snumber: id % 2 === 0 ? 2 : 0, duration: 634, thumbnail: poster(id * 10 + 3, 480, 270) },
       })),
+      pagination: { total: 1, current: 1 },
     };
   }
+  if (path === "v1/watching/movies") return { status: 200, items: list(71, 6).filter((i) => i.type === "movie") };
+  if (path === "v1/bookmarks") {
+    return { status: 200, items: [{ id: 1, title: "Посмотреть позже", count: 12 }, { id: 2, title: "Для детей", count: 3 }, { id: 3, title: "Любимое", count: 25 }] };
+  }
+  if (/^v1\/bookmarks\/\d+$/.test(path)) return { status: 200, items: list(300 + Number(path.split("/")[2]) * 10, 12), pagination: { total: 1, current: 1 } };
+  if (path === "v1/bookmarks/get-item-folders") return { status: 200, folders: [{ id: 2, title: "Для детей" }] };
+  if (path === "v1/bookmarks/create") return { status: 200, folder: { id: 9, title: "Новая", count: 0 } };
   if (path === "v1/watching/serials") return { status: 200, items: list(40, 6).filter((i) => i.type === "serial") };
   if (path === "v1/items/similar") return { status: 200, items: list(60, 12) };
   if (path === "api2/introdb/segments") return { intro: { start_ms: 4000, end_ms: 15000 }, outro: { start_ms: 600000, end_ms: 634000 } };
@@ -165,7 +175,7 @@ function route(path: string, q: URLSearchParams): any {
     const seed = (path.length * 7 + (q.get("type") === "serial" ? 100 : 0) + page * 20) % 500;
     return { status: 200, items: list(seed + 1), pagination: { total: 3, current: page, perpage: 20 } };
   }
-  if (path === "v1/watching/togglewatchlist") return { status: 200, watching: true };
+  if (path === "v1/watching/togglewatchlist") return { status: 200, watching: false };
   if (path === "v1/watching/toggle") return { status: 200, watched: 1 };
   if (path === "v1/items/vote") return { status: 200, voted: true, positive: 10, negative: 2 };
   return ok;

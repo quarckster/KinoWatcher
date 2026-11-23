@@ -117,14 +117,6 @@ export async function similarItems(id: number): Promise<any[]> {
   return visibleItems((await api.get("items/similar", { id }, { cacheMs: LIST_CACHE_MS })).items || []);
 }
 
-export async function watchingSerials(subscribed: 0 | 1): Promise<any[]> {
-  return (await api.get("watching/serials", { subscribed })).items || [];
-}
-
-export async function watchingMovies(): Promise<any[]> {
-  return (await api.get("watching/movies")).items || [];
-}
-
 export async function history(perpage = 20, page = 1): Promise<any[]> {
   return (await api.get("history", { perpage, page })).history || [];
 }
