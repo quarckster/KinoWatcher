@@ -27,12 +27,14 @@ import { hasLayer, pop, push, type Screen } from "../ui/router";
 import { toast } from "../ui/toast";
 
 interface PlayerOpts {
+  fromStart?: boolean;
   /** Play this URL as a trailer: no reporting, no playlist. */
   trailerUrl?: string;
 }
 
-export function startPlayer(item: any, playlist: Episode[], index: number): void {
-  push(playerScreen(item, playlist, index, {}));
+/** `fromStart`: ignore resume points (random episode). */
+export function startPlayer(item: any, playlist: Episode[], index: number, fromStart = false): void {
+  push(playerScreen(item, playlist, index, { fromStart }));
 }
 
 export function startTrailer(item: any, url: string): void {
@@ -639,7 +641,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       }
     }
     if (stopped) return;
-    await startEpisode(trailer ? 0 : resumeTime(ep));
+    await startEpisode(trailer || opts.fromStart ? 0 : resumeTime(ep));
     showControls(playBtn);
   })();
 

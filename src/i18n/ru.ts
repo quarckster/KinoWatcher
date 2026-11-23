@@ -190,6 +190,8 @@ export const ru: Dict = {
   set_ok_pause_sub: "когда панель скрыта; иначе OK показывает её",
   set_skip_button: "Кнопки «Пропустить заставку» и «Следующая серия»",
   set_skip_button_sub: "во время заставки и финальных титров",
+  set_random_button: "Кнопка «Случайная серия»",
+  set_random_button_sub: "на странице сериала",
   set_stats: "Статистика воспроизведения",
   set_stats_sub: "разрешение, битрейт, буфер и пропущенные кадры в плеере",
   set_controls_timeout: "Скрывать панель плеера через",
@@ -211,4 +213,5 @@ export const ru: Dict = {
   bg_none: "Без фона (обводка)",
   bg_half: "Полупрозрачный",
   bg_solid: "Сплошной",
+  random_episode: "Случайная серия",
 };

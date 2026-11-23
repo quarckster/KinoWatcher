@@ -202,6 +202,8 @@ export const en = {
   set_ok_pause_sub: "when the controls are hidden; otherwise OK shows them",
   set_skip_button: "“Skip intro” and “Next episode” buttons",
   set_skip_button_sub: "shown during the intro and the end credits",
+  set_random_button: "“Random episode” button",
+  set_random_button_sub: "on series pages",
   set_stats: "Playback statistics",
   set_stats_sub: "resolution, bitrate, buffer and dropped frames in the player",
   set_controls_timeout: "Hide the player controls after",
@@ -223,6 +225,7 @@ export const en = {
   bg_none: "None (outline)",
   bg_half: "Semi-transparent",
   bg_solid: "Solid",
+  random_episode: "Random episode",
 };
 
 export type Key = keyof typeof en;

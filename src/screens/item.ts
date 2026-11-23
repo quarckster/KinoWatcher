@@ -3,6 +3,7 @@
 
 import { clear, fmtDuration, fmtTime, h } from "../dom";
 import { t, tn } from "../i18n";
+import { toggleOn } from "../settings";
 import { log } from "../log";
 import {
   backdropUrl, bestQualityLabel, buildPlaylist, episodeLabel, getItem, isSerial, posterUrl, resumeTime,
@@ -100,6 +101,8 @@ export function itemScreen(id: number): Screen {
 
     const actions: HTMLElement[] = [watchBtn];
     if (serial) actions.push(pill(t("seasons_episodes"), () => openEpisodes(item, playlist), "list"));
+    // Android app: random episode, then the rest of the series shuffled.
+    if (serial && playlist.length > 1 && toggleOn("random_episode_button")) actions.push(iconButton("shuffle", t("random_episode"), playRandom));
     else if (playlist.length > 1) actions.push(pill(t("parts"), () => openEpisodes(item, playlist), "list"));
     if (item.trailer && item.trailer.url) actions.push(pill(t("trailer"), () => startTrailer(item, item.trailer.url), "movie"));
     actions.push(
@@ -156,6 +159,17 @@ export function itemScreen(id: number): Screen {
       });
 
     refocus();
+  };
+
+  const playRandom = () => {
+    const order = playlist.slice();
+    for (let i = order.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const x = order[i];
+      order[i] = order[j];
+      order[j] = x;
+    }
+    startPlayer(item, order, 0, true);
   };
 
   const doVote = (like: boolean) => {

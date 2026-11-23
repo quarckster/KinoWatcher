@@ -190,6 +190,8 @@ export const uk: Dict = {
   set_ok_pause_sub: "коли панель прихована; інакше OK показує її",
   set_skip_button: "Кнопки «Пропустити заставку» і «Наступна серія»",
   set_skip_button_sub: "під час заставки та фінальних титрів",
+  set_random_button: "Кнопка «Випадкова серія»",
+  set_random_button_sub: "на сторінці серіалу",
   set_stats: "Статистика відтворення",
   set_stats_sub: "роздільність, бітрейт, буфер і пропущені кадри в плеєрі",
   set_controls_timeout: "Приховувати панель плеєра через",
@@ -211,4 +213,5 @@ export const uk: Dict = {
   bg_none: "Без фону (обведення)",
   bg_half: "Напівпрозорий",
   bg_solid: "Суцільний",
+  random_episode: "Випадкова серія",
 };
