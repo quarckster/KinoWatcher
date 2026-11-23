@@ -157,6 +157,16 @@ export const ACCENTS: (Choice<string> & { accent: string; on: string })[] = [
 
 export const accentSetting = () => choice("accent_color", ACCENTS, "green");
 
+/** Screen opened at launch, on top of Home (Android app: start_activity). */
+export const START_SCREENS: Choice<string>[] = [
+  { value: "home", get label() { return t("nav_home"); } },
+  { value: "watching", get label() { return t("nav_watching"); } },
+  { value: "history", get label() { return t("nav_history"); } },
+  { value: "bookmarks", get label() { return t("nav_bookmarks"); } },
+];
+
+export const startScreenSetting = () => choice("start_screen", START_SCREENS, "home");
+
 export function applyAccent(): void {
   const a = ACCENTS.filter((x) => x.value === accentSetting())[0];
   const root = document.documentElement.style;

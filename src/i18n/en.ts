@@ -254,6 +254,7 @@ export const en = {
   bg_half: "Semi-transparent",
   bg_solid: "Solid",
   set_interface_section: "Interface",
+  set_start_screen: "Start screen",
   set_accent: "Accent colour",
   accent_green: "Green (kino.watch)",
   accent_yellow: "Yellow (Android app)",

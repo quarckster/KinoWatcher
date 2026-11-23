@@ -242,6 +242,7 @@ export const ru: Dict = {
   bg_half: "Полупрозрачный",
   bg_solid: "Сплошной",
   set_interface_section: "Интерфейс",
+  set_start_screen: "Стартовый экран",
   set_accent: "Цвет акцента",
   accent_green: "Зелёный (kino.watch)",
   accent_yellow: "Жёлтый (Android-приложение)",

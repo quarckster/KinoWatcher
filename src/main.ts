@@ -14,7 +14,8 @@ import "./styles/player.css";
 import { log } from "./log";
 import { onLangChange, t, tn } from "./i18n";
 import { openSettings } from "./screens/settings";
-import { applyAccent, applySubtitleStyle } from "./settings";
+import { applyAccent, applySubtitleStyle, startScreenSetting } from "./settings";
+import { openBookmarks, openHistory, openWatching } from "./screens/library";
 import { AuthExpired, clearTokens, hasTokens, isTokenExpired, refreshToken } from "./api/auth";
 import { api, clearCache, notifyDevice, setAuthExpiredHandler } from "./api/client";
 import { logCapabilities } from "./player/player";
@@ -50,6 +51,14 @@ const menu: MenuActions = {
   },
 };
 
+/** Settings → Start screen: open it on top of Home, so Back leads home. */
+function openStartScreen(): void {
+  const s = startScreenSetting();
+  if (s === "watching") openWatching();
+  else if (s === "history") openHistory();
+  else if (s === "bookmarks") openBookmarks();
+}
+
 function showHome(): void {
   currentId = "home";
   reset(homeScreen(menu));
@@ -58,6 +67,7 @@ function showHome(): void {
 async function afterLogin(): Promise<void> {
   notifyDevice();
   showHome();
+  openStartScreen();
   loadUser().then((u) => {
     if (!u) return;
     if (!u.subscriptionActive) toast(t("sub_inactive"), "error", 6000);
