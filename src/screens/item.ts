@@ -125,7 +125,7 @@ export function itemScreen(id: number): Screen {
     clear(hero);
     hero.appendChild(
       h(
-        "div.info",
+        "div.item-info",
         null,
         serial ? h("span.status-pill", { text: item.finished ? "Завершён" : "Выходит" }) : null,
         h("h1.title", { text: title }),

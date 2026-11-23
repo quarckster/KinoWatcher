@@ -381,7 +381,7 @@
   height: 1080px;
 }
 
-.info {
+.item-info {
   position: absolute;
   top: 80px;
   left: var(--safe-x);
@@ -399,7 +399,7 @@
   color: var(--text-2);
 }
 
-.info .title {
+.item-info .title {
   margin: 0 0 8px;
   font-size: 68px;
   line-height: 1.1;
@@ -409,7 +409,7 @@
   -webkit-line-clamp: 2;
 }
 
-.info .original {
+.item-info .original {
   margin-bottom: 20px;
   font-size: 32px;
   color: var(--text-2);
