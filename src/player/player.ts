@@ -247,6 +247,19 @@ export class Player {
     return l ? l.height : 0;
   }
 
+  /** Keep automatic quality at or below `height` (the default-quality setting). */
+  capHeight(height: number): void {
+    if (!this.hls) return;
+    let cap = -1;
+    this.hls.levels.forEach((l, i) => {
+      if (l.height && l.height <= height && (cap < 0 || l.height > this.hls!.levels[cap].height)) cap = i;
+    });
+    if (cap >= 0) {
+      this.hls.autoLevelCapping = cap;
+      log("Quality capped at " + this.hls.levels[cap].height + "p", "ok");
+    }
+  }
+
   setLevel(id: number): void {
     if (!this.hls) return;
     this.hls.currentLevel = id;

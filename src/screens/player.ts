@@ -7,15 +7,15 @@
 //   after the last key; Back hides the controls; they auto-hide after 3 s
 // - colour keys: red = audio, green = subtitles, yellow = quality (LG remote)
 
-import { CONTROLS_TIMEOUT_MS, DEFAULT_QUALITY, DEFAULT_STREAM_TYPE, MARKTIME_INTERVAL_MS, SEEK_COMMIT_MS, SEEK_STEP_S, type StreamType } from "../config";
+import { CONTROLS_TIMEOUT_MS, MARKTIME_INTERVAL_MS, SEEK_COMMIT_MS, SEEK_STEP_S, type StreamType } from "../config";
 import { btn, fmtTime, h, two } from "../dom";
 import { log } from "../log";
-import { load, save } from "../storage";
 import { isTokenExpired, refreshToken } from "../api/auth";
 import { buildPlaylist, ensureLinks, episodeLabel, getItem, isSerial, resumeTime, splitTitle, streamUrl, type Episode } from "../api/items";
 import { introSegments, type Segments } from "../api/intro";
 import { WatchReporter } from "../api/watching";
 import { nativeHlsSupported, Player, type Engine, type TrackInfo } from "../player/player";
+import { engineSetting, qualityHeight, qualitySetting, setSetting, streamTypeSetting, toggleOn } from "../settings";
 import { findRemembered, forcedTrack, loadMemory, normalise, occurrence, saveMemory } from "../player/memory";
 import { loadSubtitleAsVtt } from "../player/subtitles";
 import { repeatCount, type Action } from "../nav/keys";
@@ -43,8 +43,8 @@ export function startTrailer(item: any, url: string): void {
 }
 
 function defaultEngine(): Engine {
-  const saved = load("engine");
-  if (saved === "native" || saved === "hlsjs") return saved;
+  const saved = engineSetting();
+  if (saved) return saved;
   return nativeHlsSupported() ? "native" : "hlsjs";
 }
 
@@ -57,10 +57,10 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   const [itemTitle] = splitTitle(item.title);
   const trailer = !!opts.trailerUrl;
   let engine = defaultEngine();
-  const streamType = (load("stream_type") as StreamType) || DEFAULT_STREAM_TYPE;
-  const quality = load("stream_quality") || DEFAULT_QUALITY;
-  const autoNext = load("next_episode") !== "0";
-  const skipIntro = load("skip_intro") !== "0";
+  const streamType = streamTypeSetting();
+  const quality = qualitySetting();
+  const autoNext = toggleOn("next_episode");
+  const skipIntro = toggleOn("skip_intro");
 
   // ---- DOM ----
   const video = h("video.video", { autoplay: true }) as HTMLVideoElement;
@@ -120,6 +120,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   let pendingSeek: number | null = null;
   let seekTimer = 0;
   let audioApplied = false;
+  let capApplied = false;
   let subsApplied = false;
   let externalLoaded: { [i: number]: TextTrack } = {};
   let externalActive = -1;
@@ -163,7 +164,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     const d = duration();
     const t = pendingSeek !== null ? pendingSeek : video.currentTime;
     pos.textContent = fmtTime(t);
-    dur.textContent = load("remaining_time") === "1" ? "−" + fmtTime(d - t) : fmtTime(d);
+    dur.textContent = toggleOn("remaining_time") ? "−" + fmtTime(d - t) : fmtTime(d);
     const pct = d > 0 ? (100 * t) / d : 0;
     played.style.width = pct + "%";
     thumb.style.left = pct + "%";
@@ -171,7 +172,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     if (b.length && d > 0) buffered.style.width = (100 * b.end(b.length - 1)) / d + "%";
     seekbar.classList.toggle("pending", pendingSeek !== null);
   };
-  dur.addEventListener("click", () => save("remaining_time", load("remaining_time") === "1" ? "0" : "1"));
+  dur.addEventListener("click", () => setSetting("remaining_time", !toggleOn("remaining_time")));
 
   const seekBy = (delta: number) => {
     const d = duration();
@@ -246,6 +247,12 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   };
 
   player.onTracksChanged = () => {
+    // "Качество по умолчанию" (Settings): cap hls.js's automatic quality.
+    if (!capApplied && player.levels().length) {
+      capApplied = true;
+      const cap = qualityHeight(quality);
+      if (cap) player.capHeight(cap);
+    }
     applyMemory();
     renderPills();
   };
@@ -351,7 +358,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     pickOption("Плеер", options, engine === "native" ? 0 : 1, (e) => {
       if (e === engine) return;
       engine = e;
-      save("engine", e);
+      setSetting("engine", e);
       const t = video.currentTime;
       startEpisode(t > 0 ? t : resumeTime(ep));
     });
@@ -458,6 +465,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     ended = false;
     reportedStart = false;
     audioApplied = false;
+    capApplied = false;
     subsApplied = false;
     externalLoaded = {};
     externalActive = -1;
@@ -473,7 +481,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       } catch (e) {
         log("media-links: " + e, "err");
       }
-      url = streamUrl(ep, typeOverride || streamType, quality, load("ac3_default") === "1");
+      url = streamUrl(ep, typeOverride || streamType, quality, toggleOn("ac3_default"));
       reporter = new WatchReporter(ep);
       if (isSerial(item) && item.imdb && ep.season !== undefined) {
         const forEp = ep;

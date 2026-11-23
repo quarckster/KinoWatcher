@@ -8,6 +8,7 @@ import { confirmDialog } from "../ui/components";
 import { SECTIONS } from "./sections";
 import { brand } from "../ui/brand";
 import { openSearch } from "./search";
+import { openSettings } from "./settings";
 
 export interface MenuActions {
   home: () => void;
@@ -32,9 +33,10 @@ export function openMenu(actions: MenuActions): void {
 
   const items: HTMLElement[] = [entry("home", "Главная", actions.home), entry("search", "Поиск", openSearch)];
   SECTIONS.forEach((s) => items.push(entry(s.id, s.title, () => actions.section(s.id))));
+  const settings = entry("settings", "Настройки", () => openSettings(actions.logout));
   const logout = btn("Выйти из аккаунта", () => confirmDialog("Отвязать телевизор от аккаунта kino.watch?", "Выйти", actions.logout), "nav-item minor");
 
-  const list = h("div.track.nav-list", { "data-scroll": "v", "data-line": "320" }, items, h("div.nav-sep"), logout);
+  const list = h("div.track.nav-list", { "data-scroll": "v", "data-line": "320" }, items, h("div.nav-sep"), settings, logout);
   const el = h(
     "div.layer.menu-layer",
     { onclick: (e: Event) => e.target === el && closeLayer(layer) },

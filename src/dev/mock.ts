@@ -117,6 +117,29 @@ function route(path: string, q: URLSearchParams): any {
     return { access_token: "mock", refresh_token: "mock", expires_in: 3600, code: "c", user_code: "ABCDE", verification_uri: "https://kino.pub/device", interval: 5, expires_in_code: 300 };
   }
   if (path === "v1/user") return { status: 200, user: { username: "demo", subscription: { active: true, days: 43.6 }, profile: { name: "demo", avatar: poster(7, 200, 200) } } };
+  if (path === "v1/device/info") {
+    const list = (label: string, opts: [number, string, string][], sel: number) => ({
+      type: "list",
+      label,
+      value: opts.map(([id, l, d]) => ({ id, label: l, description: d, selected: id === sel })),
+    });
+    return {
+      status: 200,
+      device: {
+        id: 4242,
+        title: "LG 43UM7100PLB (KinoWatcher)",
+        settings: {
+          supportSsl: { label: "SSL", value: 1 },
+          supportHevc: { label: "HEVC", value: 0 },
+          supportHdr: { label: "HDR", value: 0 },
+          support4k: { label: "4K", value: 0 },
+          mixedPlaylist: { label: "Mixed playlist", value: 1 },
+          streamingType: list("Тип потока", [[1, "HTTP", ""], [2, "HLS", ""], [3, "HLS2", ""], [4, "HLS4", ""]], 4),
+          serverLocation: list("Сервер", [[1, "Нидерланды", "Амстердам"], [2, "Россия", "Москва"]], 1),
+        },
+      },
+    };
+  }
   if (path === "v1/items/search") {
     const term = q0(q).toLowerCase();
     return { status: 200, items: list(1, 60).filter((i) => i.title.toLowerCase().indexOf(term) !== -1).slice(0, 48) };
