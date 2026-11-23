@@ -7,22 +7,66 @@ import { closeLayer, openLayer, type Layer } from "./router";
 import { resetTrack } from "../nav/focus";
 import { deferSrc, primeRow } from "./lazy";
 
-/** Poster card: 2:3 poster with badges, title and year below. */
+/** Kinopoisk mark (from the kino.watch site's CSS mask). */
+const KP_MARK =
+  '<svg viewBox="0 0 215 215" aria-hidden="true"><path fill="currentColor" d="M215 121.415l-99.297-6.644 90.943 36.334a106.416 106.416 0 0 0 8.354-29.69zM194.608 171.609C174.933 197.942 143.441 215 107.948 215 48.33 215 0 166.871 0 107.5 0 48.13 48.33 0 107.948 0c35.559 0 67.102 17.122 86.77 43.539l-90.181 48.07L162.57 32.25h-32.169L90.892 86.862V32.25H64.77v150.5h26.123v-54.524l39.509 54.524h32.169l-56.526-57.493 88.564 46.352zM206.646 63.895l-90.308 36.076L215 93.583a106.396 106.396 0 0 0-8.354-29.688z"/></svg>';
+
+function ratingPill(mark: Element, value: number): HTMLElement {
+  const pill = h("span.rating-pill");
+  pill.appendChild(mark);
+  pill.appendChild(h("span", { text: value.toFixed(1) }));
+  return pill;
+}
+
+/** Rating pills as on the site: kino.watch (thumbs up), Кинопоиск, IMDb. */
+export function ratingPills(item: any): HTMLElement | null {
+  const pills: HTMLElement[] = [];
+  const pct = Number(item.rating_percentage);
+  const own = pct > 0 ? pct / 10 : Number(item.rating);
+  if (own > 0 && own <= 10) pills.push(ratingPill(icon("like", "icon mark-kw"), own));
+  const kp = Number(item.kinopoisk_rating);
+  if (kp > 0) {
+    const m = h("span.mark-kp");
+    m.innerHTML = KP_MARK;
+    pills.push(ratingPill(m, kp));
+  }
+  const imdb = Number(item.imdb_rating);
+  if (imdb > 0) pills.push(ratingPill(h("span.mark-imdb", { text: "IMDb" }), imdb));
+  return pills.length ? h("span.ratings-row", null, pills) : null;
+}
+
+/** Flags as on the site: CC, AC3, quality (4K highlighted). */
+function flags(item: any): HTMLElement | null {
+  const out: HTMLElement[] = [];
+  if (item.subtitles && item.subtitles !== "0") out.push(h("span.flag", { text: "CC" }));
+  if (Number(item.ac3)) out.push(h("span.flag", { text: "AC3" }));
+  const q = bestQualityLabel(item);
+  if (q) out.push(h("span.flag" + (q === "4K" ? ".accent" : ""), { text: q }));
+  return out.length ? h("span.flags", null, out) : null;
+}
+
+/**
+ * Poster card like the kino.watch site's: 2:3 poster with flags on top and
+ * rating pills at the bottom, title and original title underneath.
+ */
 export function posterCard(item: any, onClick: () => void, cls = ""): HTMLElement {
   const img = h("img.poster", { alt: "" }) as HTMLImageElement;
   img.addEventListener("error", () => img.classList.add("broken"));
   deferSrc(img, posterUrl(item, "medium"));
-  const badges: HTMLElement[] = [];
-  const q = bestQualityLabel(item);
-  if (q) badges.push(h("span.badge.quality", { text: q }));
-  if (item.new) badges.push(h("span.badge.new", { text: "+" + item.new }));
-  const [title] = splitTitle(item.title);
+  const [title, original] = splitTitle(item.title);
   return h(
     "button.focusable.card" + (cls ? "." + cls : ""),
     { onclick: onClick },
-    h("div.frame", null, img, badges),
+    h(
+      "div.frame",
+      null,
+      img,
+      flags(item),
+      item.new ? h("span.badge.new", { text: "+" + item.new }) : null,
+      ratingPills(item),
+    ),
     h("div.card-title", { text: title }),
-    h("div.card-sub", { text: [item.year, item.type === "serial" && item.total ? item.watched + "/" + item.total : ""].filter(Boolean).join(" · ") }),
+    h("div.card-sub", { text: original || (item.year ? String(item.year) : "") }),
   );
 }
 

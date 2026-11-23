@@ -27,6 +27,11 @@ function brief(id: number): any {
     quality: id % 3 === 0 ? 2160 : 1080,
     posters: { small: poster(id, 165, 250), medium: poster(id, 250, 375), big: poster(id, 500, 750), wide: poster(id, 1280, 720) },
     new: serial && id % 4 === 0 ? 2 : 0,
+    subtitles: id % 3 === 0 ? "0" : "2",
+    ac3: id % 2,
+    rating_percentage: 60 + (id % 35),
+    kinopoisk_rating: 5 + (id % 40) / 10,
+    imdb_rating: id % 5 === 0 ? 0 : 5.5 + (id % 35) / 10,
     total: serial ? 24 : undefined,
     watched: serial ? 5 : undefined,
   };

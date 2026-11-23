@@ -12,9 +12,10 @@ import { SECTIONS, type Section } from "./sections";
 
 const COLUMNS = 6;
 
-export function sectionScreen(id: string): Screen {
+/** `tab`: the title of the tab to open on (default: the first). */
+export function sectionScreen(id: string, tab?: string): Screen {
   const section = SECTIONS.filter((s) => s.id === id)[0] as Section;
-  let tabIdx = 0;
+  let tabIdx = Math.max(0, tab ? section.tabs.map((t) => t.title).indexOf(tab) : 0);
   let page = 0;
   let pages = 1;
   let loading = false;

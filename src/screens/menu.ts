@@ -6,6 +6,7 @@ import { APP_VERSION } from "../config";
 import { closeLayer, openLayer, setMenuOpener, type Layer } from "../ui/router";
 import { confirmDialog } from "../ui/components";
 import { SECTIONS } from "./sections";
+import { brand } from "../ui/brand";
 
 export interface MenuActions {
   home: () => void;
@@ -39,7 +40,7 @@ export function openMenu(actions: MenuActions): void {
     h(
       "nav.drawer",
       null,
-      h("div.logo", null, h("span.logo-kino", { text: "kino" }), h("span.logo-watch", { text: "watch" })),
+      brand(),
       h("div.nav-viewport", null, list),
       h("div.version", { text: "KinoWatcher " + APP_VERSION }),
     ),

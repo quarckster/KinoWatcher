@@ -14,9 +14,15 @@
   right: 160px;
 }
 
-.logo.big {
-  font-size: 76px;
+.brand.big {
+  font-size: 72px;
   margin-bottom: 70px;
+}
+
+.brand.big .logo-mark {
+  width: 110px;
+  height: 110px;
+  margin-right: 32px;
 }
 
 .activation-cols {
@@ -91,10 +97,10 @@
   padding: 0 var(--safe-x);
 }
 
-.topbar .logo {
+.topbar .brand {
   position: absolute;
   left: var(--safe-x);
-  top: 52px;
+  top: 44px;
 }
 
 .topbar-actions {

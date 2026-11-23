@@ -2,7 +2,7 @@ node_modules/
 dist/
 out/
 
-# Downloaded third-party apps used only as references (see docs/reference/)
+# Downloaded third-party apps and pages used only as references (see docs/reference/)
 *.apk
 *.ipk
 KP WebApp.html
@@ -10,3 +10,5 @@ KP WebApp_files/
 
 # Local Claude Code settings
 .claude/settings.local.json
+Кинопаб.html
+Кинопаб_files/

@@ -1,15 +1,17 @@
-// Home: rows of cards (the user's choice over the Android app's single grid).
+// Home: rows of cards, with the same content as the kino.watch site's home page.
 // Row 1 "Продолжить просмотр" plays straight away; other cards open the item.
 
 import { btn, h } from "../dom";
 import { log } from "../log";
-import { episodeLabel, history, listShortcut, splitTitle, watchingSerials, type ListResult } from "../api/items";
+import { episodeLabel, history, listItems, listShortcut, splitTitle } from "../api/items";
 import { fillRow, posterCard, row, skeletonCards, wideCard } from "../ui/components";
 import { icon } from "../ui/icons";
-import { refocus, type Screen } from "../ui/router";
+import { brand } from "../ui/brand";
+import { push, refocus, type Screen } from "../ui/router";
 import { focus } from "../nav/focus";
 import { openMenu, type MenuActions } from "./menu";
 import { openItem, playFromHistory } from "./item";
+import { sectionScreen } from "./section";
 
 interface RowDef {
   title: string;
@@ -21,9 +23,6 @@ function posters(items: any[]): HTMLElement[] {
   return items.map((it) => posterCard(it, () => openItem(it.id)));
 }
 
-function fromList(p: Promise<ListResult>): Promise<HTMLElement[]> {
-  return p.then((r) => posters(r.items));
-}
 
 async function continueCards(): Promise<HTMLElement[]> {
   const entries = await history(30);
@@ -45,16 +44,43 @@ async function continueCards(): Promise<HTMLElement[]> {
   return cards;
 }
 
-const ROWS: RowDef[] = [
-  { title: "Продолжить просмотр", wide: true, load: continueCards },
-  { title: "Я смотрю", load: () => watchingSerials(1).then((items) => posters(items.sort((a, b) => (Number(b.new) || 0) - (Number(a.new) || 0)))) },
-  { title: "Новые фильмы", load: () => fromList(listShortcut("fresh", { type: "movie" })) },
-  { title: "Новые сериалы", load: () => fromList(listShortcut("fresh", { type: "serial" })) },
-  { title: "Популярные фильмы", load: () => fromList(listShortcut("popular", { type: "movie" })) },
-  { title: "Популярные сериалы", load: () => fromList(listShortcut("popular", { type: "serial" })) },
-  { title: "Горячие фильмы", load: () => fromList(listShortcut("hot", { type: "movie" })) },
-  { title: "Горячие сериалы", load: () => fromList(listShortcut("hot", { type: "serial" })) },
+// The same rows as the kino.watch site's home page (12 posters each, sorts
+// from the site's "all" links), after the personal "Продолжить просмотр".
+// `section`/`tab` say where the row's "Смотреть все" tile leads.
+const SITE_ROWS: { title: string; type: string; sort: string; section: string; tab: string; shortcut?: "popular" }[] = [
+  // site: /movie?order=views&period=month (views over the month = the API's "popular")
+  { title: "Популярные фильмы", type: "movie", sort: "", shortcut: "popular", section: "movie", tab: "Популярные" },
+  { title: "Новые фильмы", type: "movie", sort: "created-", section: "movie", tab: "Новинки" },
+  { title: "Популярные сериалы", type: "serial", sort: "watchers-", section: "serial", tab: "Популярные" },
+  { title: "Новые сериалы", type: "serial", sort: "created-", section: "serial", tab: "Новинки" },
+  { title: "Новые концерты", type: "concert", sort: "created-", section: "concert", tab: "Новинки" },
+  { title: "Новое в 3D", type: "3D", sort: "created-", section: "3d", tab: "Новинки" },
+  { title: "Новые ДокуФильмы", type: "documovie", sort: "created-", section: "documovie", tab: "Новинки" },
+  { title: "Новые Докусериалы", type: "docuserial", sort: "created-", section: "docuserial", tab: "Новинки" },
+  { title: "Новые ТВ шоу", type: "tvshow", sort: "created-", section: "tvshow", tab: "Новинки" },
 ];
+
+const SITE_ROW_SIZE = 12;
+
+/** "Смотреть все" tile at the end of a row (the site's row titles are links). */
+function moreTile(section: string, tab: string): HTMLElement {
+  return h(
+    "button.focusable.card.more-card",
+    { onclick: () => push(sectionScreen(section, tab)) },
+    h("div.frame", null, h("span.more-inner", null, icon("next"), h("span", { text: "Смотреть все" }))),
+  );
+}
+
+const ROWS: RowDef[] = ([{ title: "Продолжить просмотр", wide: true, load: continueCards }] as RowDef[]).concat(
+  SITE_ROWS.map((r) => ({
+    title: r.title,
+    load: () =>
+      (r.shortcut
+        ? listShortcut(r.shortcut, { type: r.type, perpage: SITE_ROW_SIZE })
+        : listItems({ type: r.type, sort: r.sort, perpage: SITE_ROW_SIZE })
+      ).then((res) => (res.items.length ? posters(res.items.slice(0, SITE_ROW_SIZE)).concat([moreTile(r.section, r.tab)]) : [])),
+  })),
+);
 
 export function homeScreen(menu: MenuActions): Screen {
   const rowEls = ROWS.map((def) => {
@@ -66,7 +92,7 @@ export function homeScreen(menu: MenuActions): Screen {
   const header = h(
     "header.topbar",
     { "data-scroll-anchor": "", "data-scroll-top": "" },
-    h("div.logo", null, h("span.logo-kino", { text: "kino" }), h("span.logo-watch", { text: "watch" })),
+    brand(),
     h("div.topbar-actions", null, menuBtn),
   );
   const track = h("div.track.page-track", { "data-scroll": "v" }, header, rowEls.map((x) => x.r.el));
@@ -119,8 +145,8 @@ export function homeScreen(menu: MenuActions): Screen {
     el,
     onShow: (returning) => {
       if (!returning) load(rowEls.length);
-      // Back from an item or the player: refresh the progress rows only.
-      else if (Date.now() - loadedAt > 5000) load(2);
+      // Back from an item or the player: refresh the progress row only.
+      else if (Date.now() - loadedAt > 5000) load(1);
     },
   };
 }

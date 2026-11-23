@@ -5,6 +5,7 @@ import { btn, h, two } from "../dom";
 import { log } from "../log";
 import { AuthExpired, getDeviceCode, pollDeviceToken } from "../api/auth";
 import { reset, type Screen } from "../ui/router";
+import { brand } from "../ui/brand";
 
 function qrSvg(text: string): HTMLElement {
   const qr = qrcode(0, "M");
@@ -33,7 +34,7 @@ export function showActivation(onDone: () => void): void {
     h(
       "div.activation-box",
       null,
-      h("div.logo.big", null, h("span.logo-kino", { text: "kino" }), h("span.logo-watch", { text: "watch" })),
+      brand(true),
       h(
         "div.activation-cols",
         null,
