@@ -8,6 +8,8 @@
 //   overflow:hidden viewport (its parent). Focus moves the track with a CSS
 //   transform so the focused element stays visible.
 
+import { primeAround } from "../ui/lazy";
+
 type Dir = "up" | "down" | "left" | "right";
 
 let scope: HTMLElement = document.body;
@@ -53,6 +55,7 @@ export function focus(el: HTMLElement, scroll = true): void {
   }
   if (scroll) reveal(el);
   else undoNativeScroll(el);
+  primeAround(el);
 }
 
 /** el.focus() scrolls overflow:hidden ancestors natively; we scroll with transforms instead. */
@@ -121,7 +124,27 @@ function scrollTrack(track: HTMLElement, el: HTMLElement, horizontal: boolean): 
 /** Reset a track to its start (e.g. after its contents were replaced). */
 export function resetTrack(track: HTMLElement): void {
   (track as any)._pos = 0;
+  // Jump, don't slide back (e.g. a row reloaded while scrolled).
+  track.classList.add("no-anim");
   track.style.transform = "";
+  void track.offsetWidth; // commit the un-animated position
+  track.classList.remove("no-anim");
+}
+
+/**
+ * Fast path for LEFT/RIGHT inside a horizontal row: the neighbouring card,
+ * without measuring every focusable on the screen. Returns null when the
+ * geometric search should decide instead.
+ */
+function siblingInRow(cur: HTMLElement, dir: Dir): HTMLElement | null | false {
+  if (dir !== "left" && dir !== "right") return null;
+  const track = cur.parentElement;
+  if (!track || track.getAttribute("data-scroll") !== "h") return null;
+  let n = (dir === "left" ? cur.previousElementSibling : cur.nextElementSibling) as HTMLElement | null;
+  while (n && !(n.classList.contains("focusable") && visible(n))) {
+    n = (dir === "left" ? n.previousElementSibling : n.nextElementSibling) as HTMLElement | null;
+  }
+  return n || false; // false = end of the row: nothing further that way
 }
 
 function groupOf(el: HTMLElement, root: HTMLElement): Grouped | null {
@@ -135,6 +158,15 @@ function groupOf(el: HTMLElement, root: HTMLElement): Grouped | null {
 
 /** Move focus in `dir`. Returns false when there's nothing that way. */
 export function move(dir: Dir): boolean {
+  const active = document.activeElement as HTMLElement | null;
+  if (active && active !== document.body && scope.contains(active)) {
+    const sib = siblingInRow(active, dir);
+    if (sib === false) return false;
+    if (sib) {
+      focus(sib);
+      return true;
+    }
+  }
   const all = candidates(scope);
   if (!all.length) return false;
   const cur = document.activeElement as HTMLElement | null;

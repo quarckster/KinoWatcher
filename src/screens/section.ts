@@ -7,6 +7,7 @@ import { focus, focusFirstIn, resetTrack } from "../nav/focus";
 import { refocus, type Screen } from "../ui/router";
 import { toast } from "../ui/toast";
 import { openItem } from "./item";
+import { loadImages } from "../ui/lazy";
 import { SECTIONS, type Section } from "./sections";
 
 const COLUMNS = 6;
@@ -63,6 +64,7 @@ export function sectionScreen(id: string): Screen {
           const card = posterCard(it, () => openItem(it.id), "grid-card");
           card.addEventListener("focus", () => onCardFocus(card));
           grid.appendChild(card);
+          loadImages(card); // a page is 20 posters: fine to load now
         });
         empty.textContent = grid.children.length ? "" : "Здесь пока ничего нет";
         // First page: start on the first poster (Android RootActivity), unless

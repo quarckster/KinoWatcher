@@ -5,11 +5,13 @@ import { bestQualityLabel, posterUrl, splitTitle } from "../api/items";
 import { icon } from "./icons";
 import { closeLayer, openLayer, type Layer } from "./router";
 import { resetTrack } from "../nav/focus";
+import { deferSrc, primeRow } from "./lazy";
 
 /** Poster card: 2:3 poster with badges, title and year below. */
 export function posterCard(item: any, onClick: () => void, cls = ""): HTMLElement {
-  const img = h("img.poster", { src: posterUrl(item, "medium"), alt: "" });
+  const img = h("img.poster", { alt: "" }) as HTMLImageElement;
   img.addEventListener("error", () => img.classList.add("broken"));
+  deferSrc(img, posterUrl(item, "medium"));
   const badges: HTMLElement[] = [];
   const q = bestQualityLabel(item);
   if (q) badges.push(h("span.badge.quality", { text: q }));
@@ -26,8 +28,9 @@ export function posterCard(item: any, onClick: () => void, cls = ""): HTMLElemen
 
 /** Wide 16:9 card with a progress bar ("Продолжить просмотр"). */
 export function wideCard(image: string, title: string, sub: string, progress: number, onClick: () => void): HTMLElement {
-  const img = h("img.thumb", { src: image, alt: "" });
+  const img = h("img.thumb", { alt: "" }) as HTMLImageElement;
   img.addEventListener("error", () => img.classList.add("broken"));
+  deferSrc(img, image);
   return h(
     "button.focusable.card.wide",
     { onclick: onClick },
@@ -53,6 +56,7 @@ export function fillRow(track: HTMLElement, cards: HTMLElement[]): void {
   clear(track);
   resetTrack(track);
   appendChildren(track, cards);
+  primeRow(track, 0, 9); // what's on screen plus a little; the rest follows focus
 }
 
 /** Placeholder cards shown while a row loads. */

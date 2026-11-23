@@ -163,6 +163,35 @@ function exitApp(): void {
   toast("Нажмите «Назад» ещё раз, чтобы выйти");
 }
 
+// ---- held direction keys ------------------------------------------------------
+
+let moveBusy = false;
+let lastArrowCode = 0;
+let lastArrowAt = 0;
+let holdTimer = 0;
+
+/** Auto-repeat of a direction key (e.repeat isn't set by every remote driver). */
+function isHeld(e: KeyboardEvent): boolean {
+  const now = Date.now();
+  const code = e.keyCode || e.which;
+  const held = e.repeat || (code === lastArrowCode && now - lastArrowAt < 150);
+  lastArrowCode = code;
+  lastArrowAt = now;
+  return held;
+}
+
+/** While a key is held, tracks follow focus without easing (theme.css .nav-hold). */
+function holdOn(): void {
+  document.body.classList.add("nav-hold");
+  clearTimeout(holdTimer);
+  holdTimer = window.setTimeout(holdOff, 250);
+}
+
+function holdOff(): void {
+  clearTimeout(holdTimer);
+  document.body.classList.remove("nav-hold");
+}
+
 function handleKey(e: KeyboardEvent): void {
   const a = actionFor(e);
   if (!a) return;
@@ -180,13 +209,23 @@ function handleKey(e: KeyboardEvent): void {
   switch (a) {
     case "up":
     case "down":
-      move(a);
-      break;
     case "left":
-    case "right":
-      if (typing) return;
-      if (!move(a) && a === "left" && !top && screen && screen.menu !== false && menuOpener) menuOpener();
+    case "right": {
+      if (typing && (a === "left" || a === "right")) return;
+      const held = isHeld(e);
+      if (held) holdOn();
+      // One move per rendered frame (YouTube TV: one action per keydown).
+      // Without this, auto-repeat queues moves faster than the TV can draw
+      // them and focus keeps running after the key is released.
+      if (moveBusy && held) break;
+      moveBusy = true;
+      requestAnimationFrame(() => requestAnimationFrame(() => (moveBusy = false)));
+      const moved = move(a);
+      // LEFT at the left edge opens the menu, but not while holding LEFT to
+      // run back along a row.
+      if (!moved && !held && a === "left" && !top && screen && screen.menu !== false && menuOpener) menuOpener();
       break;
+    }
     case "enter":
       if (typing || !active || !active.classList.contains("focusable")) return;
       active.click();
@@ -207,5 +246,9 @@ function handleKey(e: KeyboardEvent): void {
 
 export function initRouter(): void {
   document.addEventListener("keydown", handleKey);
+  document.addEventListener("keyup", () => {
+    lastArrowCode = 0;
+    holdOff();
+  });
   initPointer();
 }

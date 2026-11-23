@@ -34,7 +34,8 @@ async function continueCards(): Promise<HTMLElement[]> {
     const media = e.media || {};
     const duration = Number(media.duration) || 0;
     const time = Number(e.time) || 0;
-    if (!item || seen[item.id] || !duration || time < 5 || time > duration - 15) return;
+    // Cap the row: wide thumbnails are the most expensive images on Home.
+    if (!item || seen[item.id] || cards.length >= 12 || !duration || time < 5 || time > duration - 15) return;
     seen[item.id] = true;
     const ep = { season: media.snumber ? Number(media.snumber) : undefined, video: Number(media.number) || 1 };
     const sub = (ep.season ? episodeLabel(ep) + " · " : "") + "осталось " + Math.max(1, Math.round((duration - time) / 60)) + " мин";
