@@ -802,3 +802,8 @@ button {
   top: 0;
   left: 0;
 }
+
+/* Grid windowing (screens/grid.ts): an empty stand-in for a far-away card. */
+.card-ph {
+  visibility: hidden;
+}

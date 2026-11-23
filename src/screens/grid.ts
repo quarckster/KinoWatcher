@@ -62,6 +62,14 @@ export function gridScreen<T>(o: GridOptions<T>): GridScreen {
   let loading = false;
   let generation = 0;
   let itemCount = 0; // items shown (leading cards like "New folder" don't count)
+  // All cards in order. Only those near the focused one are in the page; the
+  // others are swapped for empty placeholders of the same size (YouTube TV
+  // style virtual list), so a grid paged deep down stays cheap to lay out,
+  // measure and paint, and far-away posters don't hold decoded images.
+  let cards: HTMLElement[] = [];
+  let center = 0;
+  const WIN_BEFORE = o.columns * 3;
+  const WIN_AFTER = o.columns * 5;
 
   const tabs = h("div.tabs", { "data-group": "" });
   const grid = h("div.grid" + (o.cls ? "." + o.cls + "-grid" : ""));
@@ -90,8 +98,39 @@ export function gridScreen<T>(o: GridOptions<T>): GridScreen {
 
   const addCard = (card: HTMLElement) => {
     card.addEventListener("focus", () => onCardFocus(card));
+    cards.push(card);
     grid.appendChild(card);
-    loadImages(card); // a page is at most 50 cards: fine to load now
+  };
+
+  /** Attach the cards within the window around `c`, detach the rest. */
+  const setWindow = (c: number) => {
+    center = c;
+    const start = Math.max(0, c - WIN_BEFORE);
+    const end = c + WIN_AFTER;
+    const detach: HTMLElement[] = [];
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
+      const ph = (card as any)._ph as HTMLElement | undefined;
+      if (i >= start && i <= end) {
+        if (ph && ph.parentNode === grid) grid.replaceChild(card, ph);
+        loadImages(card);
+      } else if (card.parentNode === grid) detach.push(card);
+    }
+    // Measure first, then swap, so layout is read once.
+    const heights = detach.map((card) => card.offsetHeight);
+    detach.forEach((card, i) => {
+      let ph = (card as any)._ph as HTMLElement | undefined;
+      if (!ph) ph = (card as any)._ph = document.createElement("div");
+      ph.className = card.className.replace(/\bfocusable\b/g, "") + " card-ph";
+      ph.style.height = heights[i] + "px";
+      grid.replaceChild(ph, card);
+      // Let the browser drop the decoded image; loadImages() restores it.
+      const imgs = card.querySelectorAll("img[src]");
+      for (let k = 0; k < imgs.length; k++) {
+        imgs[k].setAttribute("data-src", imgs[k].getAttribute("src") as string);
+        imgs[k].removeAttribute("src");
+      }
+    });
   };
 
   const loadMore = () => {
@@ -116,8 +155,9 @@ export function gridScreen<T>(o: GridOptions<T>): GridScreen {
           addCard(card);
         });
         itemCount += r.items.length;
+        setWindow(center);
         empty.textContent = itemCount ? "" : o.emptyText;
-        const first = grid.querySelector(".focusable") as HTMLElement | null;
+        const first = (cards[0] || null) as HTMLElement | null;
         if (next === 1 && first && (!touched || !el.contains(document.activeElement))) focus(first);
         else if (next === 1) refocus();
       })
@@ -134,8 +174,10 @@ export function gridScreen<T>(o: GridOptions<T>): GridScreen {
 
   // Load the next page when focus reaches the last two rows.
   const onCardFocus = (card: HTMLElement) => {
-    const idx = Array.prototype.indexOf.call(grid.children, card);
-    if (idx >= grid.children.length - o.columns * 2) loadMore();
+    const idx = cards.indexOf(card);
+    if (idx < 0) return;
+    if (idx !== center) setWindow(idx);
+    if (idx >= cards.length - o.columns * 2) loadMore();
   };
 
   const restart = () => {
@@ -144,19 +186,26 @@ export function gridScreen<T>(o: GridOptions<T>): GridScreen {
     page = 0;
     pages = 1;
     itemCount = 0;
+    cards = [];
+    center = 0;
     clear(grid);
     resetTrack(track);
     loadMore();
   };
 
   const removeCard = (card: HTMLElement) => {
-    const idx = Array.prototype.indexOf.call(grid.children, card);
-    const next = (grid.children[idx + 1] || grid.children[idx - 1]) as HTMLElement | undefined;
+    const idx = cards.indexOf(card);
+    if (idx < 0) return;
+    cards.splice(idx, 1);
     remove(card);
+    remove((card as any)._ph || null);
     itemCount = Math.max(0, itemCount - 1);
     if (!itemCount) empty.textContent = o.emptyText;
-    if (next && next.classList.contains("focusable")) focus(next);
-    else focusFirstIn(el);
+    const ni = Math.min(idx, cards.length - 1);
+    if (ni >= 0) {
+      setWindow(ni);
+      focus(cards[ni]);
+    } else focusFirstIn(el);
   };
 
   renderTabs();
@@ -177,8 +226,9 @@ export function gridScreen<T>(o: GridOptions<T>): GridScreen {
         if (o.onCardKey(a, { item: (active as any)._item, card: active, remove: () => removeCard(active), reload: restart })) return true;
       }
       // Back from deep in the grid: jump to the top first (Android RootActivity).
-      if (a === "back" && active && grid.contains(active) && Array.prototype.indexOf.call(grid.children, active) >= o.columns) {
-        focusFirstIn(grid);
+      if (a === "back" && active && grid.contains(active) && cards.indexOf(active) >= o.columns) {
+        setWindow(0);
+        focus(cards[0]);
         return true;
       }
       return false;
