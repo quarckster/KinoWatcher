@@ -6,6 +6,7 @@ import { currentUser, daysLabel, onUser, type UserInfo } from "../api/user";
 import { confirmDialog } from "../ui/components";
 import { icon } from "../ui/icons";
 import { closeLayer, openLayer, type Layer } from "../ui/router";
+import { t, tn } from "../i18n";
 
 function avatarContent(u: UserInfo | null, cls: string): Node {
   if (u && u.avatar) {
@@ -23,7 +24,7 @@ function avatarContent(u: UserInfo | null, cls: string): Node {
 export function userBar(onLogout: () => void): { el: HTMLElement; dispose: () => void } {
   const days = h("span.days-pill.hidden");
   const avatar = btn(avatarContent(null, "avatar-img"), () => openAccount(onLogout), "avatar-btn");
-  avatar.setAttribute("aria-label", "Профиль");
+  avatar.setAttribute("aria-label", t("profile"));
   const dispose = onUser((u) => {
     days.textContent = daysLabel(u);
     days.classList.remove("hidden");
@@ -37,9 +38,9 @@ export function userBar(onLogout: () => void): { el: HTMLElement; dispose: () =>
 function openAccount(onLogout: () => void): void {
   const u = currentUser();
   let layer: Layer;
-  const logout = btn("Выйти из аккаунта", () => {
+  const logout = btn(t("sign_out"), () => {
     closeLayer(layer);
-    confirmDialog("Отвязать телевизор от аккаунта kino.watch?", "Выйти", onLogout);
+    confirmDialog(t("unlink_confirm"), t("sign_out"), onLogout);
   }, "option");
   const el = h(
     "div.layer.panel-layer.right",
@@ -56,11 +57,11 @@ function openAccount(onLogout: () => void): void {
           null,
           h("div.account-name", { text: u ? u.username : "…" }),
           h("div.account-sub" + (u && (!u.subscriptionActive || u.days <= 3) ? ".warn" : ""), {
-            text: u ? (u.subscriptionActive ? "Подписка: осталось " + u.days + " дн." : "Подписка не активна") : "",
+            text: u ? (u.subscriptionActive ? t("sub_left", { days: tn("days_n", u.days) }) : t("sub_inactive")) : "",
           }),
         ),
       ),
-      h("p.account-hint", { text: "Продлить подписку можно на сайте kino.watch" }),
+      h("p.account-hint", { text: t("renew_hint") }),
       h("div.account-actions", null, logout),
     ),
   );

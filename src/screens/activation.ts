@@ -6,6 +6,7 @@ import { log } from "../log";
 import { AuthExpired, getDeviceCode, pollDeviceToken } from "../api/auth";
 import { reset, type Screen } from "../ui/router";
 import { brand } from "../ui/brand";
+import { t } from "../i18n";
 
 function qrSvg(text: string): HTMLElement {
   const qr = qrcode(0, "M");
@@ -22,8 +23,8 @@ export function showActivation(onDone: () => void): void {
   const uri = h("div.verify-uri", { text: "…" });
   const code = h("div.user-code", { text: "· · · · ·" });
   const qrBox = h("div.qr-box");
-  const timer = h("div.status", { text: "Запрашиваем код активации…" });
-  const again = btn("Получить новый код", () => {
+  const timer = h("div.status", { text: t("act_requesting") });
+  const again = btn(t("act_new_code"), () => {
     cancelled = true;
     showActivation(onDone);
   }, "pill");
@@ -41,14 +42,14 @@ export function showActivation(onDone: () => void): void {
         h(
           "div.activation-text",
           null,
-          h("p", { text: "Откройте на телефоне или компьютере" }),
+          h("p", { text: t("act_open") }),
           uri,
-          h("p", { text: "и введите код" }),
+          h("p", { text: t("act_enter") }),
           code,
           timer,
           again,
         ),
-        h("div.activation-qr", null, qrBox, h("p.hint", { text: "или отсканируйте QR-код" })),
+        h("div.activation-qr", null, qrBox, h("p.hint", { text: t("act_scan") })),
       ),
     ),
   );
@@ -73,7 +74,7 @@ export function showActivation(onDone: () => void): void {
       const until = Date.now() + dc.expiresIn * 1000;
       const tick = () => {
         const left = Math.max(0, Math.round((until - Date.now()) / 1000));
-        timer.textContent = "Код действует ещё " + Math.floor(left / 60) + ":" + two(left % 60);
+        timer.textContent = t("act_valid", { t: Math.floor(left / 60) + ":" + two(left % 60) });
       };
       tick();
       countdown = window.setInterval(tick, 1000);
@@ -91,7 +92,7 @@ export function showActivation(onDone: () => void): void {
         log("Activation code expired, requesting a new one", "warn");
         showActivation(onDone);
       } else {
-        timer.textContent = "Ошибка активации: " + e;
+        timer.textContent = t("act_failed", { e: String(e) });
         log("Activation failed: " + e, "err");
       }
     }

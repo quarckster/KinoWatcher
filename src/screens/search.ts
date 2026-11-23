@@ -12,6 +12,7 @@ import { loadImages } from "../ui/lazy";
 import { focus, resetTrack } from "../nav/focus";
 import { push, type Screen } from "../ui/router";
 import { openItem } from "./item";
+import { t } from "../i18n";
 
 const HISTORY_KEY = "search_history";
 const HISTORY_MAX = 10;
@@ -39,7 +40,7 @@ export function openSearch(): void {
 function searchScreen(): Screen {
   const input = h("input.focusable.search-input", {
     type: "text",
-    placeholder: "Название или имя…",
+    placeholder: t("search_placeholder"),
     autocomplete: "off",
     spellcheck: "false",
   }) as HTMLInputElement;
@@ -59,7 +60,7 @@ function searchScreen(): Screen {
     clear(recent);
     const list = recentQueries();
     if (!list.length || input.value.trim()) return;
-    recent.appendChild(h("span.search-recent-label", null, icon("history"), h("span", { text: "Недавние" })));
+    recent.appendChild(h("span.search-recent-label", null, icon("history"), h("span", { text: t("search_recent") })));
     list.forEach((q) =>
       recent.appendChild(
         chip(q, () => {
@@ -83,7 +84,7 @@ function searchScreen(): Screen {
       return;
     }
     clear(recent);
-    status.textContent = "Ищем…";
+    status.textContent = t("searching");
     api
       .get("items/search", { q, perpage: 48 })
       .then((r) => {
@@ -91,7 +92,7 @@ function searchScreen(): Screen {
         const items: any[] = r.items || [];
         clear(grid);
         resetTrack(track);
-        status.textContent = items.length ? "Найдено: " + items.length : "Ничего не нашлось по запросу «" + q + "»";
+        status.textContent = items.length ? t("search_found", { n: items.length }) : t("search_nothing", { q });
         items.forEach((it) => grid.appendChild(posterCard(it, () => openItem(it.id), "grid-card")));
         loadImages(grid);
         if (items.length) remember(q);
@@ -101,7 +102,7 @@ function searchScreen(): Screen {
       .catch((e) => {
         if (gen !== generation) return;
         log("search: " + e, "err");
-        status.textContent = "Ошибка поиска: " + e;
+        status.textContent = t("search_error", { e: String(e) });
       });
   };
 

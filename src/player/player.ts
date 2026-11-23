@@ -4,6 +4,7 @@
 
 import Hls from "hls.js";
 import { log } from "../log";
+import { t } from "../i18n";
 
 export type Engine = "native" | "hlsjs";
 
@@ -93,7 +94,7 @@ export class Player {
 
     if (engine === "hlsjs") {
       if (!Hls.isSupported()) {
-        this.onFatal("hls.js не поддерживается");
+        this.onFatal(t("hls_unsupported"));
         return;
       }
       const hls = new Hls({
@@ -126,7 +127,7 @@ export class Player {
         if (!d.fatal) return;
         if (recoveries++ < 3 && d.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
         else if (recoveries < 3 && d.type === Hls.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
-        else this.onFatal("Ошибка воспроизведения: " + d.details);
+        else this.onFatal(t("playback_error", { e: d.details }));
       });
       hls.loadSource(url);
       hls.attachMedia(this.video);
@@ -147,14 +148,14 @@ export class Player {
   audioTracks(): TrackInfo[] {
     if (this.hls) {
       const cur = this.hls.audioTrack;
-      return this.hls.audioTracks.map((t, i) => ({ id: i, label: t.name || "Дорожка " + (i + 1), lang: t.lang || "", active: i === cur }));
+      return this.hls.audioTracks.map((tr, i) => ({ id: i, label: tr.name || t("track_n", { n: i + 1 }), lang: tr.lang || "", active: i === cur }));
     }
     const list = (this.video as any).audioTracks;
     const out: TrackInfo[] = [];
     if (!list) return out;
     for (let i = 0; i < list.length; i++) {
-      const t = list[i];
-      out.push({ id: i, label: t.label || "Дорожка " + (i + 1), lang: t.language || "", active: !!t.enabled });
+      const tr = list[i];
+      out.push({ id: i, label: tr.label || t("track_n", { n: i + 1 }), lang: tr.language || "", active: !!tr.enabled });
     }
     return out;
   }
@@ -175,14 +176,14 @@ export class Player {
   textTracks(): TrackInfo[] {
     if (this.hls) {
       const cur = this.hls.subtitleDisplay ? this.hls.subtitleTrack : -1;
-      return this.hls.subtitleTracks.map((t, i) => ({ id: i, label: t.name || t.lang || "Субтитры " + (i + 1), lang: t.lang || "", active: i === cur }));
+      return this.hls.subtitleTracks.map((tr, i) => ({ id: i, label: tr.name || tr.lang || t("subtitles_n", { n: i + 1 }), lang: tr.lang || "", active: i === cur }));
     }
     const out: TrackInfo[] = [];
     const tt = this.video.textTracks;
     for (let i = 0; i < tt.length; i++) {
-      const t = tt[i] as ExternalTrack;
-      if (t._external || (t.kind !== "subtitles" && t.kind !== "captions")) continue;
-      out.push({ id: i, label: t.label || t.language || "Субтитры " + (i + 1), lang: t.language || "", active: t.mode === "showing" });
+      const tr = tt[i] as ExternalTrack;
+      if (tr._external || (tr.kind !== "subtitles" && tr.kind !== "captions")) continue;
+      out.push({ id: i, label: tr.label || tr.language || t("subtitles_n", { n: i + 1 }), lang: tr.language || "", active: tr.mode === "showing" });
     }
     return out;
   }

@@ -12,6 +12,8 @@ import "./styles/screens.css";
 import "./styles/player.css";
 
 import { log } from "./log";
+import { onLangChange, t, tn } from "./i18n";
+import { openSettings } from "./screens/settings";
 import { AuthExpired, clearTokens, hasTokens, isTokenExpired, refreshToken } from "./api/auth";
 import { api, clearCache, notifyDevice, setAuthExpiredHandler } from "./api/client";
 import { logCapabilities } from "./player/player";
@@ -57,16 +59,22 @@ async function afterLogin(): Promise<void> {
   showHome();
   loadUser().then((u) => {
     if (!u) return;
-    if (!u.subscriptionActive) toast("Подписка kino.watch не активна", "error", 6000);
-    else if (u.days <= 3) toast("Подписка закончится через " + u.days + " дн.", "info", 6000);
+    if (!u.subscriptionActive) toast(t("sub_inactive"), "error", 6000);
+    else if (u.days <= 3) toast(t("sub_ends_in", { days: tn("days_n", u.days) }), "info", 6000);
   });
 }
 
 async function start(): Promise<void> {
   initRouter();
   initMenu(menu);
+  // The language is changed from Settings: rebuild the screens in the new
+  // language and return to Settings (its first row is the language).
+  onLangChange(() => {
+    showHome();
+    openSettings(menu.logout);
+  });
   setAuthExpiredHandler(() => {
-    toast("Сеанс истёк, активируйте телевизор снова", "error");
+    toast(t("session_expired"), "error");
     showActivation(afterLogin);
   });
   logCapabilities();

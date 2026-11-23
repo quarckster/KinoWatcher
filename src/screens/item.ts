@@ -1,7 +1,8 @@
 // Item details, TV layout (Android InfoActivity / activity_title_details_tv):
 // full-bleed backdrop with scrims, info panel, action row, "Похожие" row.
 
-import { clear, fmtDuration, fmtTime, h, plural } from "../dom";
+import { clear, fmtDuration, fmtTime, h } from "../dom";
+import { t, tn } from "../i18n";
 import { log } from "../log";
 import {
   backdropUrl, bestQualityLabel, buildPlaylist, episodeLabel, getItem, isSerial, posterUrl, resumeTime,
@@ -30,19 +31,19 @@ export async function playFromHistory(itemId: number, season: number | undefined
     startPlayer(item, playlist, idx);
   } catch (e) {
     log("items/" + itemId + ": " + e, "err");
-    toast("Не удалось загрузить", "error");
+    toast(t("load_failed"), "error");
   }
 }
 
 function watchLabel(item: any, playlist: Episode[]): string {
-  if (!playlist.length) return "Нет видео";
+  if (!playlist.length) return t("no_video");
   const ep = playlist[startIndex(playlist)];
-  const t = resumeTime(ep);
+  const at = resumeTime(ep);
   const many = playlist.length > 1;
-  let s = t ? "Продолжить" : "Смотреть";
+  let s = at ? t("continue") : t("watch");
   if (many) s += " · " + episodeLabel(ep);
-  if (t) s += " · с " + fmtTime(t);
-  return isSerial(item) || many || t ? s : "Смотреть";
+  if (at) s += " · " + t("from_time", { t: fmtTime(at) });
+  return isSerial(item) || many || at ? s : t("watch");
 }
 
 function ratings(item: any): HTMLElement {
@@ -52,7 +53,7 @@ function ratings(item: any): HTMLElement {
     if (v > 0) parts.push(h("span.rating." + cls, null, icon("star"), h("b", { text: v.toFixed(1) }), h("span", { text: label })));
   };
   add("IMDb", item.imdb_rating, "imdb");
-  add("КП", item.kinopoisk_rating, "kp");
+  add(t("rating_kp"), item.kinopoisk_rating, "kp");
   if (Number(item.rating_percentage) > 0) parts.push(h("span.rating.site", null, icon("like"), h("b", { text: item.rating_percentage + "%" })));
   return h("div.ratings", null, parts);
 }
@@ -61,7 +62,7 @@ function meta(item: any): string {
   const out: string[] = [];
   if (item.year) out.push(String(item.year));
   if (item.countries && item.countries.length) out.push(item.countries.map((c: any) => c.title).join(", "));
-  if (item.seasons && item.seasons.length) out.push(item.seasons.length + " " + plural(item.seasons.length, "сезон", "сезона", "сезонов"));
+  if (item.seasons && item.seasons.length) out.push(tn("seasons_n", item.seasons.length));
   else if (item.duration && item.duration.total) out.push(fmtDuration(item.duration.total));
   return out.join(" · ");
 }
@@ -78,7 +79,7 @@ function badges(item: any): HTMLElement {
 
 export function itemScreen(id: number): Screen {
   const backdrop = h("img.backdrop", { alt: "" });
-  const hero = h("div.hero", { "data-scroll-anchor": "", "data-scroll-top": "" }, h("div.status", { text: "Загрузка…" }));
+  const hero = h("div.hero", { "data-scroll-anchor": "", "data-scroll-top": "" }, h("div.status", { text: t("loading") }));
   const more = h("div.more");
   const track = h("div.track.page-track", { "data-scroll": "v", "data-line": "120" }, hero, more);
   const el = h("div.screen.item", null, backdrop, h("div.scrim-start"), h("div.scrim-bottom"), h("div.page-viewport", null, track));
@@ -98,26 +99,26 @@ export function itemScreen(id: number): Screen {
     watchBtn.setAttribute("data-autofocus", "");
 
     const actions: HTMLElement[] = [watchBtn];
-    if (serial) actions.push(pill("Сезоны и серии", () => openEpisodes(item, playlist), "list"));
-    else if (playlist.length > 1) actions.push(pill("Части", () => openEpisodes(item, playlist), "list"));
-    if (item.trailer && item.trailer.url) actions.push(pill("Трейлер", () => startTrailer(item, item.trailer.url), "movie"));
+    if (serial) actions.push(pill(t("seasons_episodes"), () => openEpisodes(item, playlist), "list"));
+    else if (playlist.length > 1) actions.push(pill(t("parts"), () => openEpisodes(item, playlist), "list"));
+    if (item.trailer && item.trailer.url) actions.push(pill(t("trailer"), () => startTrailer(item, item.trailer.url), "movie"));
     actions.push(
-      iconButton("like", "Нравится", () => doVote(true)),
-      iconButton("dislike", "Не нравится", () => doVote(false)),
+      iconButton("like", t("like"), () => doVote(true)),
+      iconButton("dislike", t("dislike"), () => doVote(false)),
     );
     if (!serial) {
       const watched = playlist.length > 0 && playlist.every((e) => e.watching.status === 1);
-      const eye = iconButton("eye", watched ? "Снять отметку «Просмотрено»" : "Отметить просмотренным", () => doToggleWatched(eye), watched ? "on" : "");
+      const eye = iconButton("eye", watched ? t("unmark_watched") : t("mark_watched"), () => doToggleWatched(eye), watched ? "on" : "");
       actions.push(eye);
     } else {
-      const wl = iconButton(item.in_watchlist ? "check" : "add", item.in_watchlist ? "Убрать из «Я смотрю»" : "Добавить в «Я смотрю»", () => doToggleWatchlist(wl), item.in_watchlist ? "on" : "");
+      const wl = iconButton(item.in_watchlist ? "check" : "add", item.in_watchlist ? t("watchlist_remove") : t("watchlist_add"), () => doToggleWatchlist(wl), item.in_watchlist ? "on" : "");
       actions.push(wl);
     }
     actions.forEach((b) => b.addEventListener("focus", () => (hint.textContent = b.getAttribute("data-hint") || "")));
 
     const warnings: string[] = [];
-    if (item.advert) warnings.push("В видео есть реклама");
-    if (item.poor_quality) warnings.push("Низкое качество видео");
+    if (item.advert) warnings.push(t("has_ads"));
+    if (item.poor_quality) warnings.push(t("poor_quality"));
 
     const plot = h("button.focusable.plot", { text: item.plot || "" });
     plot.addEventListener("click", () => plot.classList.toggle("expanded"));
@@ -127,7 +128,7 @@ export function itemScreen(id: number): Screen {
       h(
         "div.item-info",
         null,
-        serial ? h("span.status-pill", { text: item.finished ? "Завершён" : "Выходит" }) : null,
+        serial ? h("span.status-pill", { text: item.finished ? t("finished") : t("ongoing") }) : null,
         h("h1.title", { text: title }),
         original ? h("div.original", { text: original }) : null,
         ratings(item),
@@ -141,7 +142,7 @@ export function itemScreen(id: number): Screen {
     hero.appendChild(h("div.actions-wrap", null, h("div.actions", { "data-group": "" }, actions), hint));
 
     clear(more);
-    const similar = row("Похожие");
+    const similar = row(t("similar"));
     fillRow(similar.track, skeletonCards(7));
     more.appendChild(similar.el);
     similarItems(item.id)
@@ -159,8 +160,8 @@ export function itemScreen(id: number): Screen {
 
   const doVote = (like: boolean) => {
     vote(item.id, like)
-      .then((r) => toast(r.voted === false ? "Вы уже голосовали" : "Спасибо за голос! Нравится: " + (r.positive || 0) + ", не нравится: " + (r.negative || 0)))
-      .catch((e) => toast("Не удалось проголосовать: " + e, "error"));
+      .then((r) => toast(r.voted === false ? t("already_voted") : t("vote_thanks", { p: r.positive || 0, n: r.negative || 0 })))
+      .catch((e) => toast(t("vote_failed", { e: String(e) }), "error"));
   };
 
   const doToggleWatched = (b: HTMLElement) => {
@@ -169,11 +170,11 @@ export function itemScreen(id: number): Screen {
         const watched = Number(r.watched) === 1;
         playlist.forEach((e) => (e.watching = { status: watched ? 1 : -1, time: 0 }));
         b.classList.toggle("on", watched);
-        b.setAttribute("data-hint", watched ? "Снять отметку «Просмотрено»" : "Отметить просмотренным");
+        b.setAttribute("data-hint", watched ? t("unmark_watched") : t("mark_watched"));
         if (watchBtn) watchBtn.querySelector("span span")!.textContent = watchLabel(item, playlist);
-        toast(watched ? "Отмечено как просмотренное" : "Отметка снята");
+        toast(watched ? t("marked_watched") : t("mark_removed"));
       })
-      .catch((e) => toast("Ошибка: " + e, "error"));
+      .catch((e) => toast(t("error_x", { e: String(e) }), "error"));
   };
 
   const doToggleWatchlist = (b: HTMLElement) => {
@@ -183,10 +184,10 @@ export function itemScreen(id: number): Screen {
         clear(b);
         b.appendChild(icon(on ? "check" : "add"));
         b.classList.toggle("on", on);
-        b.setAttribute("data-hint", on ? "Убрать из «Я смотрю»" : "Добавить в «Я смотрю»");
-        toast(on ? "Добавлено в «Я смотрю»" : "Убрано из «Я смотрю»");
+        b.setAttribute("data-hint", on ? t("watchlist_remove") : t("watchlist_add"));
+        toast(on ? t("watchlist_added") : t("watchlist_removed"));
       })
-      .catch((e) => toast("Ошибка: " + e, "error"));
+      .catch((e) => toast(t("error_x", { e: String(e) }), "error"));
   };
 
   getItem(id)
@@ -201,7 +202,7 @@ export function itemScreen(id: number): Screen {
     .catch((e) => {
       log("items/" + id + ": " + e, "err");
       clear(hero);
-      hero.appendChild(h("div.status", { text: "Не удалось загрузить: " + e }));
+      hero.appendChild(h("div.status", { text: t("load_failed_x", { e: String(e) }) }));
     });
 
   return {

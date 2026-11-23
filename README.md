@@ -77,6 +77,10 @@ npm run typecheck
   - Next episode plays automatically.
   - Intro auto-skip and a Skip intro / Next episode button, using timings from `api2/introdb`.
   - Progress is reported on pause, start, stop and error, plus every 60 s (no two reports within 5 s). Stopping past 90 % or reaching the end marks the video watched.
+- **Languages** (`src/i18n/`): English (default), Russian and Ukrainian, chosen
+  in Settings → Language. `en.ts` defines the keys and TypeScript checks that
+  `ru.ts` and `uk.ts` have every one. Content from kino.watch (titles, plots,
+  genres) stays as the server sends it.
 - **UI** (`src/ui/`, `src/nav/`):
   - A screen stack plus layers (menu, pickers, dialogs).
   - Spatial navigation: rows remember their focused card, and scrolling uses transforms.

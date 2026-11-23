@@ -21,6 +21,7 @@ import { loadSubtitleAsVtt } from "../player/subtitles";
 import { repeatCount, type Action } from "../nav/keys";
 import { focus } from "../nav/focus";
 import { pickOption, type Option } from "../ui/components";
+import * as i18n from "../i18n";
 import { icon } from "../ui/icons";
 import { hasLayer, pop, push, type Screen } from "../ui/router";
 import { toast } from "../ui/toast";
@@ -36,7 +37,7 @@ export function startPlayer(item: any, playlist: Episode[], index: number): void
 
 export function startTrailer(item: any, url: string): void {
   const ep: Episode = {
-    itemId: item.id, mediaId: 0, video: 1, episodeTitle: "Трейлер", thumbnail: "", duration: 0,
+    itemId: item.id, mediaId: 0, video: 1, episodeTitle: i18n.t("trailer"), thumbnail: "", duration: 0,
     watching: { status: -1, time: 0 }, files: [], subtitles: [], audios: [],
   };
   push(playerScreen(item, [ep], 0, { trailerUrl: url }));
@@ -201,18 +202,18 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     if (levels.length > 1) {
       const cur = player.currentLevel();
       const playing = player.playingLevelHeight();
-      qualityPill.textContent = "Качество: " + (cur < 0 ? "авто" + (playing ? " (" + playing + "p)" : "") : levels[cur].label);
+      qualityPill.textContent = i18n.t("quality_x", { v: cur < 0 ? i18n.t("auto") + (playing ? " (" + playing + "p)" : "") : levels[cur].label });
     }
     const at = audioTracks();
     audioPill.style.display = at.length > 1 ? "" : "none";
     const a = at.filter((t) => t.active)[0];
-    audioPill.textContent = "Озвучка: " + (a ? prettyTrack(a.label) : "—");
+    audioPill.textContent = i18n.t("audio_x", { v: a ? prettyTrack(a.label) : "—" });
     const st = streamSubs();
     const hasSubs = st.length > 0 || ep.subtitles.length > 0;
     subsPill.style.display = hasSubs ? "" : "none";
     const s = st.filter((t) => t.active)[0];
-    subsPill.textContent = "Субтитры: " + (s ? prettyTrack(s.label) : externalActive >= 0 ? ep.subtitles[externalActive].lang || "вкл" : "выкл");
-    enginePill.textContent = "Плеер: " + (engine === "hlsjs" ? "hls.js" : "встроенный");
+    subsPill.textContent = i18n.t("subtitles_x", { v: s ? prettyTrack(s.label) : externalActive >= 0 ? ep.subtitles[externalActive].lang || i18n.t("subs_on") : i18n.t("subs_off") });
+    enginePill.textContent = i18n.t("player_x", { v: engine === "hlsjs" ? "hls.js" : i18n.t("builtin") });
     playBtn.innerHTML = "";
     playBtn.appendChild(icon(video.paused ? "play" : "pause"));
     prevBtn.style.display = idx > 0 && !trailer ? "" : "none";
@@ -228,7 +229,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       if (mem.audio) {
         const t = findRemembered(at, mem.audio, mem.audioOcc || 0);
         if (t && !t.active) player.setAudioTrack(t.id);
-        else if (!t) toast("Запомненная озвучка (" + mem.audio + ") в этом видео не найдена");
+        else if (!t) toast(i18n.t("remembered_audio_missing", { v: mem.audio }));
       }
     }
     const st = streamSubs();
@@ -238,7 +239,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       else if (mem.sub) {
         const t = findRemembered(st, mem.sub);
         if (t) player.setTextTrack(t.id);
-        else toast("Запомненные субтитры (" + mem.sub + ") не найдены");
+        else toast(i18n.t("remembered_subs_missing", { v: mem.sub }));
       } else {
         const f = forcedTrack(st);
         if (f) player.setTextTrack(f.id);
@@ -279,7 +280,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     } else if ((typeOverride || streamType) === "hls4") {
       log("hls4 failed again, falling back to hls2", "warn");
       typeOverride = "hls2";
-      toast("Поток hls4 не запустился, пробуем hls2");
+      toast(i18n.t("hls4_fallback"));
     } else {
       toast(msg, "error", 6000);
       showControls(enginePill);
@@ -298,10 +299,10 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
 
   const pickAudio = () => {
     const at = audioTracks();
-    if (!at.length) return toast("Дорожки недоступны в этом плеере");
+    if (!at.length) return toast(i18n.t("no_tracks"));
     const options: Option<TrackInfo>[] = at.map((t) => ({ label: prettyTrack(t.label), sub: t.lang, value: t }));
     const sel = at.map((t) => t.active).indexOf(true);
-    pickOption("Озвучка", options, sel, (t) => {
+    pickOption(i18n.t("audio"), options, sel, (t) => {
       player.setAudioTrack(t.id);
       saveMemory(ep.itemId, { audio: normalise(t.label), audioOcc: occurrence(at, t.id) });
     });
@@ -310,17 +311,17 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   const pickSubs = () => {
     const st = streamSubs();
     if (st.length) {
-      const options: Option<number>[] = [{ label: "Выключены", value: -1 }].concat(st.map((t) => ({ label: prettyTrack(t.label), sub: t.lang, value: t.id })));
+      const options: Option<number>[] = [{ label: i18n.t("off_option"), value: -1 }].concat(st.map((t) => ({ label: prettyTrack(t.label), sub: t.lang, value: t.id })));
       const sel = st.map((t) => t.active).indexOf(true) + 1;
-      return pickOption("Субтитры", options, sel, (id) => {
+      return pickOption(i18n.t("subtitles"), options, sel, (id) => {
         player.setTextTrack(id);
         const t = st.filter((x) => x.id === id)[0];
         saveMemory(ep.itemId, { sub: t ? normalise(t.label) : "off" });
       });
     }
     // No subtitles in the stream (hls2/hls): load the API's .srt files.
-    const options: Option<number>[] = [{ label: "Выключены", value: -1 }].concat(ep.subtitles.map((s, i) => ({ label: s.lang || "Субтитры " + (i + 1), value: i })));
-    pickOption("Субтитры", options, externalActive + 1, async (i) => {
+    const options: Option<number>[] = [{ label: i18n.t("off_option"), value: -1 }].concat(ep.subtitles.map((s, i) => ({ label: s.lang || i18n.t("subtitles_n", { n: i + 1 }), value: i })));
+    pickOption(i18n.t("subtitles"), options, externalActive + 1, async (i) => {
       if (i < 0) {
         externalActive = -1;
         player.showExternal(null);
@@ -335,27 +336,27 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
         saveMemory(ep.itemId, { sub: normalise(s.lang || "") });
         renderPills();
       } catch (e) {
-        toast("Не удалось загрузить субтитры", "error");
+        toast(i18n.t("subs_load_failed"), "error");
       }
     });
   };
 
   const pickQuality = () => {
     const levels = player.levels();
-    if (levels.length < 2) return toast("Встроенный плеер выбирает качество сам");
+    if (levels.length < 2) return toast(i18n.t("native_quality"));
     const sorted = levels.slice().sort((a, b) => b.height - a.height);
-    const options: Option<number>[] = [{ label: "Авто", value: -1 }].concat(sorted.map((l) => ({ label: l.label, value: l.id })));
+    const options: Option<number>[] = [{ label: i18n.t("auto_option"), value: -1 }].concat(sorted.map((l) => ({ label: l.label, value: l.id })));
     const cur = player.currentLevel();
     const sel = cur < 0 ? 0 : sorted.map((l) => l.id).indexOf(cur) + 1;
-    pickOption("Качество", options, sel, (id) => player.setLevel(id));
+    pickOption(i18n.t("quality"), options, sel, (id) => player.setLevel(id));
   };
 
   const pickEngine = () => {
     const options: Option<Engine>[] = [
-      { label: "Встроенный (webOS)", sub: "аппаратный, качество выбирает сам", value: "native" },
-      { label: "hls.js", sub: "выбор качества и дорожек", value: "hlsjs" },
+      { label: i18n.t("engine_native"), sub: i18n.t("engine_native_short"), value: "native" },
+      { label: "hls.js", sub: i18n.t("engine_hlsjs_short"), value: "hlsjs" },
     ];
-    pickOption("Плеер", options, engine === "native" ? 0 : 1, (e) => {
+    pickOption(i18n.t("player"), options, engine === "native" ? 0 : 1, (e) => {
       if (e === engine) return;
       engine = e;
       setSetting("engine", e);
@@ -377,7 +378,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   const showSkip = (kind: "intro" | "outro") => {
     if (skipKind === kind) return;
     skipKind = kind;
-    skipBtn.textContent = kind === "intro" ? "Пропустить заставку" : "Следующая серия";
+    skipBtn.textContent = kind === "intro" ? i18n.t("skip_intro") : i18n.t("next_episode");
     skipBtn.classList.remove("hidden");
     if (!visible) focus(skipBtn, false);
   };
@@ -402,7 +403,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       if (inIntro && skipIntro && !introSkipped && !video.paused) {
         introSkipped = true;
         player.seekTo((intro as any).end);
-        toast("Заставка пропущена");
+        toast(i18n.t("intro_skipped"));
       } else if (inIntro) showSkip("intro");
       else if (inOutro) showSkip("outro");
       else hideSkip();
@@ -454,7 +455,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   // ---- loading episodes ----
   const setTitles = () => {
     subtitle.textContent = trailer
-      ? "Трейлер"
+      ? i18n.t("trailer")
       : playlist.length > 1 || ep.season !== undefined
         ? episodeLabel(ep) + (ep.episodeTitle ? " · " + ep.episodeTitle : "")
         : "";
@@ -492,7 +493,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     }
     if (!url) {
       spinner.classList.add("hidden");
-      toast("Нет ссылки на видео", "error");
+      toast(i18n.t("no_link"), "error");
       return;
     }
     player.load(url, engine, startAt);
@@ -507,7 +508,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     idx = i;
     ep = playlist[idx];
     recoveryStep = 0;
-    if (why === "auto" || why === "outro") toast("Следующая: " + episodeLabel(ep));
+    if (why === "auto" || why === "outro") toast(i18n.t("next_x", { v: episodeLabel(ep) }));
     startEpisode(why === "auto" || why === "outro" ? 0 : resumeTime(ep));
   };
 
@@ -548,7 +549,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
         return true;
       case "playpause":
         player.togglePlay();
-        if (!visible) flash(video.paused ? "Пауза" : "▶");
+        if (!visible) flash(video.paused ? i18n.t("paused") : "▶");
         return true;
       case "ff":
       case "rw":

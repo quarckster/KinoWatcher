@@ -4,6 +4,7 @@ import { DEFAULT_QUALITY, DEFAULT_STREAM_TYPE, type StreamType } from "../config
 import { log } from "../log";
 import { api } from "./client";
 import type { Params } from "./http";
+import { t } from "../i18n";
 
 export interface MediaFile {
   quality: string;
@@ -65,7 +66,7 @@ export function posterUrl(item: any, size: "small" | "medium" | "big" | "wide" =
 }
 
 export function episodeLabel(ep: { season?: number; video: number }): string {
-  return ep.season ? "S" + ep.season + " E" + ep.video : "Часть " + ep.video;
+  return ep.season ? "S" + ep.season + " E" + ep.video : t("part_n", { n: ep.video });
 }
 
 export function bestQualityLabel(item: any): string {

@@ -12,11 +12,13 @@ import { focus } from "../nav/focus";
 import { openMenu, type MenuActions } from "./menu";
 import { openItem, playFromHistory } from "./item";
 import { sectionScreen } from "./section";
+import type { TabId } from "./sections";
+import { t, type Key } from "../i18n";
 import { openSearch } from "./search";
 import { userBar } from "./account";
 
 interface RowDef {
-  title: string;
+  title: Key;
   wide?: boolean;
   load: () => Promise<HTMLElement[]>;
 }
@@ -39,7 +41,7 @@ async function continueCards(): Promise<HTMLElement[]> {
     if (!item || seen[item.id] || cards.length >= 12 || !duration || time < 5 || time > duration - 15) return;
     seen[item.id] = true;
     const ep = { season: media.snumber ? Number(media.snumber) : undefined, video: Number(media.number) || 1 };
-    const sub = (ep.season ? episodeLabel(ep) + " · " : "") + "осталось " + Math.max(1, Math.round((duration - time) / 60)) + " мин";
+    const sub = (ep.season ? episodeLabel(ep) + " · " : "") + t("min_left", { n: Math.max(1, Math.round((duration - time) / 60)) });
     const image = media.thumbnail || (item.posters && (item.posters.wide || item.posters.big)) || "";
     cards.push(wideCard(image, splitTitle(item.title)[0], sub, time / duration, () => playFromHistory(item.id, ep.season, ep.video)));
   });
@@ -49,31 +51,31 @@ async function continueCards(): Promise<HTMLElement[]> {
 // The same rows as the kino.watch site's home page (12 posters each, sorts
 // from the site's "all" links), after the personal "Продолжить просмотр".
 // `section`/`tab` say where the row's "Смотреть все" tile leads.
-const SITE_ROWS: { title: string; type: string; sort: string; section: string; tab: string; shortcut?: "popular" }[] = [
+const SITE_ROWS: { title: Key; type: string; sort: string; section: string; tab: TabId; shortcut?: "popular" }[] = [
   // site: /movie?order=views&period=month (views over the month = the API's "popular")
-  { title: "Популярные фильмы", type: "movie", sort: "", shortcut: "popular", section: "movie", tab: "Популярные" },
-  { title: "Новые фильмы", type: "movie", sort: "created-", section: "movie", tab: "Новинки" },
-  { title: "Популярные сериалы", type: "serial", sort: "watchers-", section: "serial", tab: "Популярные" },
-  { title: "Новые сериалы", type: "serial", sort: "created-", section: "serial", tab: "Новинки" },
-  { title: "Новые концерты", type: "concert", sort: "created-", section: "concert", tab: "Новинки" },
-  { title: "Новое в 3D", type: "3D", sort: "created-", section: "3d", tab: "Новинки" },
-  { title: "Новые ДокуФильмы", type: "documovie", sort: "created-", section: "documovie", tab: "Новинки" },
-  { title: "Новые Докусериалы", type: "docuserial", sort: "created-", section: "docuserial", tab: "Новинки" },
-  { title: "Новые ТВ шоу", type: "tvshow", sort: "created-", section: "tvshow", tab: "Новинки" },
+  { title: "row_popular_movies", type: "movie", sort: "", shortcut: "popular", section: "movie", tab: "popular" },
+  { title: "row_new_movies", type: "movie", sort: "created-", section: "movie", tab: "new" },
+  { title: "row_popular_serials", type: "serial", sort: "watchers-", section: "serial", tab: "popular" },
+  { title: "row_new_serials", type: "serial", sort: "created-", section: "serial", tab: "new" },
+  { title: "row_new_concerts", type: "concert", sort: "created-", section: "concert", tab: "new" },
+  { title: "row_new_3d", type: "3D", sort: "created-", section: "3d", tab: "new" },
+  { title: "row_new_documovies", type: "documovie", sort: "created-", section: "documovie", tab: "new" },
+  { title: "row_new_docuserials", type: "docuserial", sort: "created-", section: "docuserial", tab: "new" },
+  { title: "row_new_tvshows", type: "tvshow", sort: "created-", section: "tvshow", tab: "new" },
 ];
 
 const SITE_ROW_SIZE = 12;
 
 /** "Смотреть все" tile at the end of a row (the site's row titles are links). */
-function moreTile(section: string, tab: string): HTMLElement {
+function moreTile(section: string, tab: TabId): HTMLElement {
   return h(
     "button.focusable.card.more-card",
     { onclick: () => push(sectionScreen(section, tab)) },
-    h("div.frame", null, h("span.more-inner", null, icon("next"), h("span", { text: "Смотреть все" }))),
+    h("div.frame", null, h("span.more-inner", null, icon("next"), h("span", { text: t("see_all") }))),
   );
 }
 
-const ROWS: RowDef[] = ([{ title: "Продолжить просмотр", wide: true, load: continueCards }] as RowDef[]).concat(
+const ROWS: RowDef[] = ([{ title: "row_continue", wide: true, load: continueCards }] as RowDef[]).concat(
   SITE_ROWS.map((r) => ({
     title: r.title,
     load: () =>
@@ -86,16 +88,16 @@ const ROWS: RowDef[] = ([{ title: "Продолжить просмотр", wide:
 
 export function homeScreen(menu: MenuActions): Screen {
   const rowEls = ROWS.map((def) => {
-    const r = row(def.title);
+    const r = row(t(def.title));
     fillRow(r.track, skeletonCards(def.wide ? 4 : 7, def.wide));
     return { def, r };
   });
   // Like the site's header: brand | search field | days left + avatar, plus
   // the TV menu button.
   const menuBtn = btn(icon("menu"), () => openMenu(menu), "icon-btn topbar-menu");
-  menuBtn.setAttribute("aria-label", "Меню");
+  menuBtn.setAttribute("aria-label", t("menu"));
   const user = userBar(menu.logout);
-  const searchBtn = btn(h("span.search-pill-inner", null, icon("search"), h("span", { text: "Название или имя…" })), openSearch, "search-pill");
+  const searchBtn = btn(h("span.search-pill-inner", null, icon("search"), h("span", { text: t("search_placeholder") })), openSearch, "search-pill");
   const header = h(
     "header.topbar",
     { "data-scroll-anchor": "", "data-scroll-top": "" },

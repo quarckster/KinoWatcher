@@ -3,6 +3,7 @@
 
 import { log } from "../log";
 import { api } from "./client";
+import { t } from "../i18n";
 
 export interface UserInfo {
   username: string;
@@ -61,7 +62,7 @@ export async function loadUser(): Promise<UserInfo | null> {
   }
 }
 
-/** "43 дн." like the site's pill. */
+/** "43 d" / "43 дн." like the site's pill. */
 export function daysLabel(u: UserInfo): string {
-  return u.subscriptionActive ? u.days + " дн." : "Нет подписки";
+  return u.subscriptionActive ? t("days_short", { n: u.days }) : t("no_subscription");
 }

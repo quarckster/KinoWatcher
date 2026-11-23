@@ -8,6 +8,7 @@ import { actionFor, type Action } from "../nav/keys";
 import { focus, focusFirstIn, initPointer, move, setScope } from "../nav/focus";
 import { toggleLog } from "../log";
 import { toast } from "./toast";
+import { t } from "../i18n";
 
 export interface Screen {
   el: HTMLElement;
@@ -160,7 +161,7 @@ function exitApp(): void {
     return;
   }
   exitArmedAt = now;
-  toast("Нажмите «Назад» ещё раз, чтобы выйти");
+  toast(t("press_back_again"));
 }
 
 // ---- held direction keys ------------------------------------------------------

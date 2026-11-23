@@ -5,6 +5,7 @@
 import { DEFAULT_QUALITY, DEFAULT_STREAM_TYPE, type StreamType } from "./config";
 import { load, save } from "./storage";
 import type { Engine } from "./player/player";
+import { t } from "./i18n";
 
 export interface Choice<T extends string> {
   value: T;
@@ -13,18 +14,18 @@ export interface Choice<T extends string> {
 }
 
 export const ENGINES: Choice<Engine>[] = [
-  { value: "native", label: "Встроенный (webOS)", sub: "аппаратный, дорожки и качество — на усмотрение ТВ" },
-  { value: "hlsjs", label: "hls.js", sub: "выбор качества, озвучки и субтитров" },
+  { value: "native", get label() { return t("engine_native"); }, get sub() { return t("engine_native_sub"); } },
+  { value: "hlsjs", label: "hls.js", get sub() { return t("engine_hlsjs_sub"); } },
 ];
 
 export const STREAM_TYPES: Choice<StreamType>[] = [
-  { value: "hls4", label: "HLS4", sub: "адаптивный, все озвучки и субтитры — рекомендуется" },
-  { value: "hls2", label: "HLS2", sub: "одна озвучка, без субтитров" },
-  { value: "hls", label: "HLS", sub: "неадаптивный" },
+  { value: "hls4", label: "HLS4", get sub() { return t("stream_hls4_sub"); } },
+  { value: "hls2", label: "HLS2", get sub() { return t("stream_hls2_sub"); } },
+  { value: "hls", label: "HLS", get sub() { return t("stream_hls_sub"); } },
 ];
 
 export const QUALITIES: Choice<string>[] = [
-  { value: "best", label: "Лучшее" },
+  { value: "best", get label() { return t("quality_best"); } },
   { value: "2160p", label: "2160p (4K)" },
   { value: "1080p", label: "1080p" },
   { value: "720p", label: "720p" },
@@ -61,10 +62,10 @@ export interface Toggle {
 }
 
 export const PLAYER_TOGGLES: Toggle[] = [
-  { key: "next_episode", label: "Автозапуск следующей серии", def: true },
-  { key: "skip_intro", label: "Пропускать заставку", sub: "автоматически, если известны её границы", def: true },
-  { key: "ac3_default", label: "AC3 по умолчанию", sub: "выбирать озвучку AC3, если она есть (HLS4)", def: false },
-  { key: "remaining_time", label: "Показывать оставшееся время", sub: "вместо длительности в плеере", def: false },
+  { key: "next_episode", get label() { return t("set_next_episode"); }, def: true },
+  { key: "skip_intro", get label() { return t("set_skip_intro"); }, get sub() { return t("set_skip_intro_sub"); }, def: true },
+  { key: "ac3_default", get label() { return t("set_ac3"); }, get sub() { return t("set_ac3_sub"); }, def: false },
+  { key: "remaining_time", get label() { return t("set_remaining"); }, get sub() { return t("set_remaining_sub"); }, def: false },
 ];
 
 export function toggleOn(key: string): boolean {

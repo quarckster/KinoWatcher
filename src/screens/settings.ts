@@ -14,6 +14,7 @@ import { confirmDialog, pickOption } from "../ui/components";
 import { focus } from "../nav/focus";
 import { push, type Screen } from "../ui/router";
 import { toast } from "../ui/toast";
+import { getLang, LANGUAGES, setLang, t, type Lang } from "../i18n";
 
 export function openSettings(onLogout: () => void): void {
   push(settingsScreen(onLogout));
@@ -45,7 +46,7 @@ function toggleRow(label: string, sub: string, on: boolean, onFlip: (row: HTMLEl
   }, "toggle");
   const paint = () => {
     row.classList.toggle("on", state);
-    setValue(row, state ? "Вкл" : "Выкл");
+    setValue(row, state ? t("on") : t("off"));
   };
   (row as any)._set = (v: boolean) => {
     state = v;
@@ -67,6 +68,11 @@ function choiceRow<T extends string>(label: string, title: string, choices: Choi
   return row;
 }
 
+/** Interface language; changing it rebuilds the screens (main.ts). */
+function languageRow(): HTMLElement {
+  return choiceRow<Lang>(t("set_language"), t("set_language"), LANGUAGES, getLang, (v) => setLang(v));
+}
+
 function sectionTitle(text: string, sub = ""): HTMLElement {
   return h("div.set-section", null, h("h2", { text }), sub ? h("p", { text: sub }) : null);
 }
@@ -75,9 +81,9 @@ function settingsScreen(onLogout: () => void): Screen {
   // ---- player (this TV) ----
   const engineNow = () => engineSetting() || (nativeHlsSupported() ? "native" : "hlsjs");
   const player: HTMLElement[] = [
-    choiceRow("Плеер", "Плеер", ENGINES, engineNow, (v) => setSetting("engine", v)),
-    choiceRow("Тип потока", "Тип потока", STREAM_TYPES, streamTypeSetting, (v) => setSetting("stream_type", v)),
-    choiceRow("Качество по умолчанию", "Качество по умолчанию", QUALITIES, qualitySetting, (v) => setSetting("stream_quality", v)),
+    choiceRow(t("player"), t("player"), ENGINES, engineNow, (v) => setSetting("engine", v)),
+    choiceRow(t("set_stream_type"), t("set_stream_type"), STREAM_TYPES, streamTypeSetting, (v) => setSetting("stream_type", v)),
+    choiceRow(t("set_quality"), t("set_quality"), QUALITIES, qualitySetting, (v) => setSetting("stream_quality", v)),
   ];
   PLAYER_TOGGLES.forEach((t) => player.push(toggleRow(t.label, t.sub || "", toggleOn(t.key), (_r, on) => setSetting(t.key, on))));
 
@@ -94,12 +100,12 @@ function settingsScreen(onLogout: () => void): Screen {
     const undo = change(s);
     saving = saving.then(() =>
       saveDeviceSettings(s)
-        .then(() => toast("Сохранено. Новые настройки применятся к видео в течение минуты"))
+        .then(() => toast(t("saved_server")))
         .catch((e) => {
           log("device settings: " + e, "err");
           undo();
           renderServer();
-          toast("Не удалось сохранить: " + e, "error");
+          toast(t("save_failed", { e: String(e) }), "error");
         }),
     );
   };
@@ -116,10 +122,10 @@ function settingsScreen(onLogout: () => void): Screen {
         const o = loc.options.filter((x) => x.id === id)[0];
         return o ? o.label : "—";
       };
-      const row = settingRow("Сервер (CDN)", "откуда загружается видео", labelOf(selectedId(s, "serverLocation")), () => {
+      const row = settingRow(t("server_cdn"), t("server_cdn_sub"), labelOf(selectedId(s, "serverLocation")), () => {
         const cur = selectedId(s, "serverLocation");
         const opts = loc.options.map((o) => ({ label: o.label, sub: o.description, value: o.id }));
-        pickOption("Сервер", opts, loc.options.map((o) => o.id).indexOf(cur as number), (id) => {
+        pickOption(t("server"), opts, loc.options.map((o) => o.id).indexOf(cur as number), (id) => {
           if (id === cur) return;
           saveChange((st) => {
             const before = cur;
@@ -148,15 +154,15 @@ function settingsScreen(onLogout: () => void): Screen {
     });
     if (keep >= 0 && server.children[keep]) focus(server.children[keep] as HTMLElement);
 
-    device.appendChild(settingRow("Название", "так телевизор виден в списке устройств на kino.watch", s.title || "—", () => {}, "readonly"));
+    device.appendChild(settingRow(t("device_name"), t("device_name_sub"), s.title || "—", () => {}, "readonly"));
     device.appendChild(
-      settingRow("Отвязать телевизор", "выйти из аккаунта на этом ТВ", "", () => confirmDialog("Отвязать телевизор от аккаунта kino.watch?", "Отвязать", onLogout), "danger"),
+      settingRow(t("unlink_tv"), t("unlink_tv_sub"), "", () => confirmDialog(t("unlink_confirm"), t("unlink"), onLogout), "danger"),
     );
   };
 
   const loadServer = () => {
     clear(server);
-    server.appendChild(h("div.status", { text: "Загружаем настройки устройства…" }));
+    server.appendChild(h("div.status", { text: t("device_loading") }));
     loadDeviceSettings()
       .then((s) => {
         settings = s;
@@ -166,19 +172,20 @@ function settingsScreen(onLogout: () => void): Screen {
       .catch((e) => {
         log("device/info: " + e, "err");
         clear(server);
-        server.appendChild(settingRow("Не удалось загрузить настройки", String(e), "Повторить", loadServer));
+        server.appendChild(settingRow(t("device_load_failed"), String(e), t("retry"), loadServer));
       });
   };
 
   const list = h(
     "div.track.page-track.settings-track",
     { "data-scroll": "v", "data-line": "240" },
-    h("h1.section-title", { text: "Настройки", "data-scroll-top": "" }),
-    sectionTitle("Плеер", "Хранится на этом телевизоре"),
+    h("h1.section-title", { text: t("settings"), "data-scroll-top": "" }),
+    h("div.set-group.set-lang", null, languageRow()),
+    sectionTitle(t("set_player_section"), t("set_player_section_sub")),
     h("div.set-group", null, player),
-    sectionTitle("Сервер kino.watch", "Настройки этого телевизора в аккаунте: от них зависят ссылки на видео"),
+    sectionTitle(t("set_server_section"), t("set_server_section_sub")),
     server,
-    sectionTitle("Устройство"),
+    sectionTitle(t("set_device_section")),
     device,
   );
   const el = h("div.screen.settings", null, h("div.page-viewport", null, list));

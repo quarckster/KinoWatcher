@@ -6,6 +6,7 @@ import { icon } from "./icons";
 import { closeLayer, openLayer, type Layer } from "./router";
 import { resetTrack } from "../nav/focus";
 import { deferSrc, primeRow } from "./lazy";
+import { t } from "../i18n";
 
 /** Kinopoisk mark (from the kino.watch site's CSS mask). */
 const KP_MARK =
@@ -163,7 +164,7 @@ export function confirmDialog(text: string, yes: string, onYes: () => void): voi
     closeLayer(layer);
     onYes();
   }, "pill accent");
-  const noBtn = btn("Отмена", () => closeLayer(layer), "pill");
+  const noBtn = btn(t("cancel"), () => closeLayer(layer), "pill");
   const el = h("div.layer.dialog-layer", null, h("div.dialog", null, h("p.dialog-text", { text }), h("div.dialog-actions", null, noBtn, yesBtn)));
   layer = { el, initial: noBtn };
   openLayer(layer);

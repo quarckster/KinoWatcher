@@ -1,6 +1,8 @@
 // Tiny DOM builder: h("div.cls", {attrs}, children...)
 // Chromium 53: no Element.append/prepend/replaceWith, so only appendChild.
 
+import { t } from "./i18n";
+
 type Child = Node | string | null | undefined | false;
 
 export function h(
@@ -58,24 +60,15 @@ export function fmtTime(sec: number): string {
   return (hr ? hr + ":" + two(m) : String(m)) + ":" + two(s);
 }
 
-/** 3900 → "1 ч 05 мин", 1500 → "25 мин". */
+/** 3900 → "1 h 05 min", 1500 → "25 min" (in the interface language). */
 export function fmtDuration(sec: number): string {
   sec = Math.round(sec || 0);
   const hr = Math.floor(sec / 3600);
   const m = Math.floor((sec % 3600) / 60);
-  if (hr) return hr + " ч " + two(m) + " мин";
-  return m + " мин";
+  if (hr) return t("dur_hm", { h: hr, m: two(m) });
+  return t("dur_m", { m });
 }
 
 export function two(n: number): string {
   return n < 10 ? "0" + n : String(n);
-}
-
-/** Russian plural: plural(3, "сезон", "сезона", "сезонов"). */
-export function plural(n: number, one: string, few: string, many: string): string {
-  const m10 = n % 10;
-  const m100 = n % 100;
-  if (m10 === 1 && m100 !== 11) return one;
-  if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
-  return many;
 }

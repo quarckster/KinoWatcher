@@ -7,6 +7,7 @@
 import { log } from "../log";
 import { api } from "./client";
 import type { Params } from "./http";
+import { t } from "../i18n";
 
 export interface ListOption {
   id: number;
@@ -26,9 +27,9 @@ export interface DeviceSettings {
 
 /** Checkboxes the user can change, in display order (others are sent back unchanged). */
 export const EDITABLE_FLAGS: { key: string; label: string; sub: string }[] = [
-  { key: "support4k", label: "4K (UHD)", sub: "ссылки на видео в 2160p, если есть" },
-  { key: "supportHevc", label: "HEVC (H.265)", sub: "более экономичный кодек; нужен для 4K" },
-  { key: "supportHdr", label: "HDR", sub: "10-бит цвет; включайте, только если ТВ показывает HDR правильно" },
+  { key: "support4k", label: "4K (UHD)", get sub() { return t("flag_4k_sub"); } },
+  { key: "supportHevc", label: "HEVC (H.265)", get sub() { return t("flag_hevc_sub"); } },
+  { key: "supportHdr", label: "HDR", get sub() { return t("flag_hdr_sub"); } },
 ];
 
 export async function loadDeviceSettings(): Promise<DeviceSettings> {

@@ -8,14 +8,15 @@ import { refocus, type Screen } from "../ui/router";
 import { toast } from "../ui/toast";
 import { openItem } from "./item";
 import { loadImages } from "../ui/lazy";
-import { SECTIONS, type Section } from "./sections";
+import { t } from "../i18n";
+import { SECTIONS, type Section, type TabId } from "./sections";
 
 const COLUMNS = 6;
 
-/** `tab`: the title of the tab to open on (default: the first). */
-export function sectionScreen(id: string, tab?: string): Screen {
+/** `tab`: the tab to open on (default: the first). */
+export function sectionScreen(id: string, tab?: TabId): Screen {
   const section = SECTIONS.filter((s) => s.id === id)[0] as Section;
-  let tabIdx = Math.max(0, tab ? section.tabs.map((t) => t.title).indexOf(tab) : 0);
+  let tabIdx = Math.max(0, tab ? section.tabs.map((x) => x.id).indexOf(tab) : 0);
   let page = 0;
   let pages = 1;
   let loading = false;
@@ -67,7 +68,7 @@ export function sectionScreen(id: string, tab?: string): Screen {
           grid.appendChild(card);
           loadImages(card); // a page is 20 posters: fine to load now
         });
-        empty.textContent = grid.children.length ? "" : "Здесь пока ничего нет";
+        empty.textContent = grid.children.length ? "" : t("section_empty");
         // First page: start on the first poster (Android RootActivity), unless
         // the user has started moving around the tabs.
         const first = grid.querySelector(".focusable") as HTMLElement | null;
@@ -78,7 +79,7 @@ export function sectionScreen(id: string, tab?: string): Screen {
         if (gen !== generation) return;
         skeletons.forEach((s) => grid.removeChild(s));
         log(section.title + " page " + next + ": " + e, "err");
-        toast("Не удалось загрузить список", "error");
+        toast(t("list_failed"), "error");
       })
       .then(() => {
         if (gen === generation) loading = false;

@@ -5,6 +5,7 @@
 import { CLIENT_ID, CLIENT_SECRET } from "../config";
 import { load, save } from "../storage";
 import { log } from "../log";
+import { t } from "../i18n";
 import { apiHost, withFailover } from "./hosts";
 import { HttpError, NetworkError, request, retryAfterMs, sleep, withQuery, type Params } from "./http";
 
@@ -122,7 +123,7 @@ export async function getDeviceCode(onRetry?: (msg: string) => void): Promise<De
       let wait = 5000 * Math.pow(2, attempt);
       if (e instanceof HttpError && e.status === 429) wait = Math.max(wait, retryAfterMs(e, wait));
       log("device_code: " + e + ", retry in " + wait / 1000 + "s", "warn");
-      if (onRetry) onRetry("Сервер отвечает медленно, пробуем ещё раз…");
+      if (onRetry) onRetry(t("act_slow"));
       await sleep(wait);
     }
   }
