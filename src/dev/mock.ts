@@ -158,6 +158,10 @@ function route(path: string, q: URLSearchParams): any {
     };
   }
   if (path === "v1/watching/movies") return { status: 200, items: list(71, 6).filter((i) => i.type === "movie") };
+  if (path === "v1/genres") {
+    return { status: 200, items: ["Драма", "Комедия", "Триллер", "Боевик", "Фантастика", "Ужасы", "Мелодрама", "Детектив"].map((title, i) => ({ id: i + 1, title })) };
+  }
+  if (path === "v1/countries") return { status: 200, items: ["США", "Россия", "Великобритания", "Франция", "Япония", "Корея"].map((title, i) => ({ id: i + 1, title })) };
   if (path === "v1/bookmarks") {
     return { status: 200, items: [{ id: 1, title: "Посмотреть позже", count: 12 }, { id: 2, title: "Для детей", count: 3 }, { id: 3, title: "Любимое", count: 25 }] };
   }

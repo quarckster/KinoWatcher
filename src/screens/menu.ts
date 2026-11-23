@@ -9,6 +9,7 @@ import { SECTIONS } from "./sections";
 import { brand } from "../ui/brand";
 import { openSearch } from "./search";
 import { openBookmarks, openHistory, openWatching } from "./library";
+import { openFilter } from "./filter";
 import { openSettings } from "./settings";
 import { hiddenSections } from "../settings";
 import { t } from "../i18n";
@@ -37,6 +38,7 @@ export function openMenu(actions: MenuActions): void {
   const items: HTMLElement[] = [
     entry("home", t("nav_home"), actions.home),
     entry("search", t("nav_search"), openSearch),
+    entry("filter", t("nav_filter"), () => openFilter()),
     // The user's lists, as at the top of the Android app's drawer.
     entry("watching", t("nav_watching"), openWatching),
     entry("history", t("nav_history"), openHistory),

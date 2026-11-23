@@ -912,3 +912,23 @@
   padding: 28px var(--safe-x) 32px;
   background: linear-gradient(0deg, var(--app-bg) 65%, rgba(25, 27, 27, 0));
 }
+
+.section-header {
+  position: relative;
+}
+
+.section-actions {
+  position: absolute;
+  top: 56px;
+  right: var(--safe-x);
+}
+
+.section-actions .icon-btn {
+  margin-right: 0;
+}
+
+/* Filter: the Show / Reset buttons above the rows. */
+.filter-actions {
+  margin: 8px 0 28px;
+  white-space: nowrap;
+}

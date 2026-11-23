@@ -39,6 +39,8 @@ export interface GridOptions<T> {
   /** Extra cards before the items on the first page (e.g. "New folder"). */
   leading?: () => HTMLElement[];
   emptyText: string;
+  /** Buttons at the top right of the header (e.g. Filter). */
+  actions?: HTMLElement[];
   /** Footer hint (colour keys). */
   hint?: HTMLElement | null;
   /** Keys on a focused card (e.g. yellow = remove); return true when handled. */
@@ -64,7 +66,7 @@ export function gridScreen<T>(o: GridOptions<T>): GridScreen {
   const tabs = h("div.tabs", { "data-group": "" });
   const grid = h("div.grid" + (o.cls ? "." + o.cls + "-grid" : ""));
   const empty = h("div.status", { text: "" });
-  const header = h("header.section-header", { "data-scroll-anchor": "", "data-scroll-top": "" }, h("h1.section-title", { text: o.title }), o.tabs.length > 1 ? tabs : null);
+  const header = h("header.section-header", { "data-scroll-anchor": "", "data-scroll-top": "" }, h("h1.section-title", { text: o.title }), o.tabs.length > 1 ? tabs : null, o.actions ? h("div.section-actions", { "data-group": "" }, o.actions) : null);
   const track = h("div.track.page-track", { "data-scroll": "v", "data-line": "160" }, header, grid, empty);
   const el = h("div.screen.section" + (o.cls ? "." + o.cls : ""), null, h("div.page-viewport", null, track), o.hint || null);
 
