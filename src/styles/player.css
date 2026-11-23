@@ -144,7 +144,7 @@
   background: var(--accent);
 }
 
-.thumb {
+.seek-thumb {
   position: absolute;
   top: 50%;
   width: 28px;
@@ -155,13 +155,13 @@
   transition: transform 120ms;
 }
 
-.seekbar:focus .thumb {
+.seekbar:focus .seek-thumb {
   transform: scale(1.5);
   box-shadow: 0 0 0 3px #ffffff;
 }
 
 .seekbar.pending .played,
-.seekbar.pending .thumb {
+.seekbar.pending .seek-thumb {
   background: #ffffff;
 }
 

@@ -78,7 +78,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   const dur = h("span.p-time.dur");
   const played = h("div.played");
   const buffered = h("div.buffered");
-  const thumb = h("div.thumb");
+  const thumb = h("div.seek-thumb");
   const seekbar = h("button.focusable.seekbar", null, h("div.rail", null, buffered, played, thumb));
   const prevBtn = btn(icon("prev"), () => playIndex(idx - 1, "prev"), "round");
   const rwBtn = btn(h("span.round-text", { text: "−10" }), () => seekBy(-SEEK_STEP_S), "round");
