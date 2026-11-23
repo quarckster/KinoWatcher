@@ -439,6 +439,23 @@ button {
   font-weight: 700;
 }
 
+/* Colour-key hint after a row title, shown while focus is in the row. */
+.row-hint {
+  display: none;
+  margin-left: 28px;
+  font-size: 24px;
+  font-weight: 400;
+  color: #d5e3e5;
+}
+
+.row.focus-in .row-hint {
+  display: inline;
+}
+
+.row-hint .key-yellow {
+  margin-left: 0;
+}
+
 .row-viewport {
   overflow: hidden;
   padding: 28px 0 24px;
