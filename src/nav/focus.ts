@@ -193,13 +193,15 @@ export function move(dir: Dir): boolean {
     // left is what opens the side menu.
     const vOverlap = Math.min(o.bottom, r.bottom) - Math.max(o.top, r.top);
     switch (dir) {
+      // The target must also start beyond our centre: a wide element that
+      // overlaps us (e.g. text running over a button row) is not "beside" us.
       case "left":
-        if (!(ox < cx && o.left < r.left - 1) || vOverlap <= 0) continue;
+        if (!(ox < cx && o.left < r.left - 1 && o.right <= cx) || vOverlap <= 0) continue;
         primary = r.left - o.right;
         ortho = Math.abs(cy - oy) * 0.1;
         break;
       case "right":
-        if (!(ox > cx && o.right > r.right + 1) || vOverlap <= 0) continue;
+        if (!(ox > cx && o.right > r.right + 1 && o.left >= cx) || vOverlap <= 0) continue;
         primary = o.left - r.right;
         ortho = Math.abs(cy - oy) * 0.1;
         break;
