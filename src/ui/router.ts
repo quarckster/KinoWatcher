@@ -245,8 +245,40 @@ function handleKey(e: KeyboardEvent): void {
   e.preventDefault();
 }
 
+// ---- Magic Remote wheel ---------------------------------------------------------
+
+let wheelAcc = 0;
+let wheelAt = 0;
+const WHEEL_STEP = 50; // delta per move; a wheel notch is ~100 on webOS, touchpads send many small ones
+
+/** Send a synthetic arrow keydown, so the wheel behaves exactly like UP/DOWN. */
+function pressArrow(code: number): void {
+  const e = document.createEvent("Event") as KeyboardEvent;
+  e.initEvent("keydown", true, true);
+  Object.defineProperty(e, "keyCode", { get: () => code });
+  Object.defineProperty(e, "which", { get: () => code });
+  ((document.activeElement as HTMLElement | null) || document.body).dispatchEvent(e);
+}
+
+/** Wheel = UP/DOWN (focus moves and the page follows, as in YouTube on webOS). */
+function handleWheel(e: WheelEvent): void {
+  e.preventDefault();
+  const now = Date.now();
+  if (now - wheelAt > 300) wheelAcc = 0;
+  wheelAt = now;
+  const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : 0;
+  // deltaMode 1 = lines (some drivers): scale to pixels.
+  wheelAcc += e.deltaMode === 1 ? d * 40 : d;
+  // One move per event at most: a fast spin can't queue a burst of moves.
+  if (Math.abs(wheelAcc) >= WHEEL_STEP) {
+    pressArrow(wheelAcc > 0 ? 40 : 38);
+    wheelAcc = 0;
+  }
+}
+
 export function initRouter(): void {
   document.addEventListener("keydown", handleKey);
+  document.addEventListener("wheel", handleWheel, { passive: false } as any);
   document.addEventListener("keyup", () => {
     lastArrowCode = 0;
     holdOff();
