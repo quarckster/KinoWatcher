@@ -740,6 +740,23 @@ button {
   margin-left: -500px;
 }
 
+.dialog-title {
+  margin: 0 0 28px;
+  font-size: 40px;
+}
+
+/* Full description: scrolls with UP/DOWN (or the wheel). */
+.dialog-scroll {
+  max-height: 620px;
+  overflow: hidden;
+  margin-bottom: 44px;
+}
+
+.text-dialog .dialog-text {
+  margin: 0;
+  white-space: pre-line;
+}
+
 .dialog-input {
   display: block;
   width: 100%;

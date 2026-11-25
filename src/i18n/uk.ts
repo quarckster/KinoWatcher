@@ -2,6 +2,7 @@ import type { Dict } from "./index";
 
 export const uk: Dict = {
   cancel: "Скасувати",
+  close: "Закрити",
   on: "Увімк",
   off: "Вимк",
   retry: "Повторити",

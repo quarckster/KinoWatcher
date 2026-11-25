@@ -218,6 +218,28 @@ export function pickMany<T>(title: string, options: Option<T>[], selected: T[], 
 }
 
 /** Yes/No confirmation dialog. */
+/** A long text (e.g. an item's full description); UP/DOWN scroll it. */
+export function textDialog(title: string, text: string): void {
+  let layer: Layer;
+  const body = h("div.dialog-scroll", null, h("p.dialog-text", { text }));
+  const closeBtn = btn(t("close"), () => closeLayer(layer), "pill accent");
+  const el = h(
+    "div.layer.dialog-layer",
+    null,
+    h("div.dialog.wide.text-dialog", null, h("h2.dialog-title", { text: title }), body, h("div.dialog-actions", null, closeBtn)),
+  );
+  layer = {
+    el,
+    initial: closeBtn,
+    onKey: (a) => {
+      if (a !== "up" && a !== "down") return false;
+      body.scrollTop += a === "down" ? 160 : -160;
+      return true;
+    },
+  };
+  openLayer(layer);
+}
+
 export function confirmDialog(text: string, yes: string, onYes: () => void): void {
   let layer: Layer;
   const yesBtn = btn(yes, () => {

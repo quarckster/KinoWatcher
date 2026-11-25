@@ -480,16 +480,18 @@
   border-radius: 24px;
   text-align: left;
   font-size: 29px;
-  line-height: 1.45;
+  line-height: 42px;
+}
+
+/* The clamp lives on an inner block: Chromium 53 ignores -webkit-line-clamp
+   on a <button>. max-height (set with the clamp in item.ts) cuts the text even
+   where the clamp doesn't apply. */
+.plot-text {
   overflow: hidden;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 4;
-}
-
-.plot.expanded {
-  -webkit-line-clamp: 8;
-  background: rgba(30, 30, 30, 0.9);
+  max-height: 168px;
 }
 
 .plot:focus {
