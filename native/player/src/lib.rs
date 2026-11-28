@@ -4,6 +4,10 @@
 
 pub mod abr;
 pub mod demux;
+pub mod engine;
 pub mod fetch;
 pub mod hls;
 pub mod media;
+pub mod sink;
+#[cfg(test)]
+mod testing;

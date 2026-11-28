@@ -148,3 +148,34 @@ Findings (same TV, 2026-11-28):
   regenerates the files, so that elevation has to be repeated.
 - The web app can call it with `PalmServiceBridge`, also from another
   package; the service sees the caller's app id (`com.kinowatcher.app`).
+
+## player (step 1 of DESIGN.md)
+
+The player core, independent of the TV's media pipeline: HLS playlists
+(`hls.rs`), HTTPS downloads with progress (`fetch.rs`, ureq + rustls),
+fMP4/TS demuxing into decoder units (`demux/`), adaptive bitrate (`abr.rs`)
+and the engine (`engine.rs`: a loader thread and a feeder thread) that
+feeds a `Sink`. `MockSink` stands in for the decoder: it keeps a playback
+clock and checks decode order, keyframes and audio continuity.
+
+    cargo test -p player --target x86_64-unknown-linux-gnu
+    cargo run --release -p player --bin kwplay --target x86_64-unknown-linux-gnu -- \
+        '<master URL>' --speed 4 --for 40 --at 10:audio=14 --at 20:seek=3000 --at 30:quality=672
+
+`kwplay` also runs on the TV (`cargo build --release -p player --bin kwplay`,
+copy to `/tmp`). The engine tests serve a synthetic title (two HEVC variants,
+two AAC dubs and an AC3 dub) from a local HTTP server.
+
+Findings (2026-11-28):
+
+- Against the CDN on the PC: a 4K HDR HEVC film and an older H.264-in-TS
+  title play through the mock decoder; seeks land on the segment's
+  keyframe; an AAC → AAC dub change joins with no gap, AAC → AC3 with a
+  10.7 ms overlap (frame lengths differ); a fixed quality shows within ~2 s
+  (queued segments are dropped and refetched); back on auto, queued
+  segments are upgraded.
+- On the TV (`kwplay` from `/tmp`, mock decoder): rustls/ring work with the
+  SDK's toolchain; ~100 Mbps from the CDN. CPU ~70% of one core during
+  full-speed download bursts, ~5% otherwise. RSS ~105 MB with the full
+  96 MB buffer of 4K, so the cap likely needs lowering (step 5), and
+  downloads could be paced when the buffer is healthy.

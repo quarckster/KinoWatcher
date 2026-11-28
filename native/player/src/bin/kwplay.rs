@@ -1,0 +1,128 @@
+//! Play an HLS master URL with the player engine and the mock decoder,
+//! printing the status every second (on the PC or on the TV).
+//!
+//!   kwplay <master URL> [--audio N] [--start S] [--quality auto|max:H|H]
+//!          [--hlsjs] [--speed X] [--for S] [--at T:seek=S|audio=N|quality=Q|pause|play]...
+
+#[cfg(target_arch = "arm")]
+#[path = "../../../ndl-probe/src/compat.rs"]
+mod compat;
+
+use std::time::{Duration, Instant};
+
+use player::engine::{AbrKind, Command, Config, Options, Player, Quality, State};
+use player::media::secs;
+use player::sink::MockSink;
+
+fn quality(s: &str) -> Quality {
+    if s == "auto" {
+        Quality::Auto
+    } else if let Some(h) = s.strip_prefix("max:") {
+        Quality::Max(h.parse().expect("max:<height>"))
+    } else {
+        Quality::Fixed(s.parse().expect("auto, max:<height> or <height>"))
+    }
+}
+
+fn command(s: &str) -> Command {
+    match s.split_once('=') {
+        Some(("seek", v)) => Command::Seek(v.parse().expect("seek=<s>")),
+        Some(("audio", v)) => Command::SetAudio(v.parse().expect("audio=<n>")),
+        Some(("quality", v)) => Command::SetQuality(quality(v)),
+        None if s == "pause" => Command::Pause,
+        None if s == "play" => Command::Play,
+        _ => panic!("unknown command {}", s),
+    }
+}
+
+fn main() {
+    #[cfg(target_arch = "arm")]
+    let _ = compat::getauxval(16);
+    let mut args = std::env::args().skip(1);
+    let url = args.next().unwrap_or_else(|| {
+        eprintln!("usage: kwplay <master URL> [--audio N] [--start S] [--quality auto|max:H|H] [--hlsjs] [--speed X] [--for S] [--at T:CMD]...");
+        std::process::exit(2);
+    });
+    let mut opts = Options::default();
+    let mut cfg = Config::default();
+    let mut speed = 1.0;
+    let mut run_for = f64::INFINITY;
+    let mut at: Vec<(f64, Command)> = Vec::new();
+    while let Some(a) = args.next() {
+        let mut v = || args.next().expect("value");
+        match a.as_str() {
+            "--audio" => opts.audio = Some(v().parse().unwrap()),
+            "--start" => opts.start = v().parse().unwrap(),
+            "--quality" => opts.quality = quality(&v()),
+            "--bandwidth" => opts.bandwidth_hint = Some(v().parse::<f64>().unwrap() * 1e6),
+            "--hlsjs" => cfg.abr = AbrKind::HlsJs,
+            "--speed" => speed = v().parse().unwrap(),
+            "--for" => run_for = v().parse().unwrap(),
+            "--at" => {
+                let s = v();
+                let (t, c) = s.split_once(':').expect("T:CMD");
+                at.push((t.parse().unwrap(), command(c)));
+            }
+            _ => panic!("unknown option {}", a),
+        }
+    }
+    at.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
+    let sink = MockSink::new(speed);
+    let player = Player::start(&url, opts, cfg, Box::new(sink.clone()));
+    let start = Instant::now();
+    let mut next_print = 0.0;
+    let mut first = true;
+    loop {
+        let t = start.elapsed().as_secs_f64();
+        while at.first().map(|a| a.0 <= t).unwrap_or(false) {
+            let (_, c) = at.remove(0);
+            println!("{:6.1}s >> {:?}", t, c);
+            player.command(c);
+        }
+        let s = player.status();
+        if first && s.duration > 0.0 {
+            first = false;
+            println!(
+                "variants: {}",
+                s.variants.iter().map(|v| format!("{}p {:.2} Mbps{}", v.height, v.bandwidth as f64 / 1e6, if v.hdr { " HDR" } else { "" })).collect::<Vec<_>>().join(", ")
+            );
+            println!("audio: {} tracks, playing #{} {}; subtitles: {}; duration {:.0} s", s.audio_tracks.len(), s.audio, s.audio_tracks.get(s.audio).map(|a| a.name.as_str()).unwrap_or("-"), s.subtitles.len(), s.duration);
+        }
+        if t >= next_print {
+            next_print += 1.0;
+            let r = sink.report();
+            println!(
+                "{:6.1}s {:<9} pos {:7.1} buf {:6.1}s {:>5} bw {:6.1} Mbps audio #{} {:?} | fed {} v / {} a, {:.1} MB",
+                t,
+                format!("{:?}", s.state),
+                s.position,
+                s.buffered,
+                s.variant.and_then(|v| s.variants.get(v)).map(|v| format!("{}p", v.height)).unwrap_or("-".into()),
+                s.bandwidth / 1e6,
+                s.audio,
+                s.audio_tracks.get(s.audio).and_then(|a| a.codec),
+                r.video_units,
+                r.audio_units,
+                r.bytes as f64 / 1e6
+            );
+        }
+        if matches!(s.state, State::Ended | State::Error) || t >= run_for {
+            if let Some(e) = &s.error {
+                println!("error: {}{}", e, if s.expired { " (link expired)" } else { "" });
+            }
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    let s = player.status();
+    player.stop();
+    let r = sink.report();
+    println!(
+        "report: opened {:?}\n  video units {}, audio units {}, {:.1} MB, seeks {}, stalls (sink) {}, stalls (player) {}, eos {}",
+        r.opened, r.video_units, r.audio_units, r.bytes as f64 / 1e6, r.seeks, r.stalls, s.stalls, r.eos
+    );
+    println!("  first video units: {:?}", r.first_video.iter().map(|(t, k)| format!("{:.3}{}", secs(*t), if *k { " key" } else { " NOT KEY" })).collect::<Vec<_>>());
+    println!("  audio gaps/overlaps: {:?}", r.audio_gaps.iter().map(|(t, g)| format!("{:.3}: {:+.1} ms", secs(*t), *g as f64 / 1e6)).collect::<Vec<_>>());
+    println!("  audio codec changes: {:?}", r.audio_codec_changes.iter().map(|(t, a, b)| format!("{:.3}: {:?}->{:?}", secs(*t), a, b)).collect::<Vec<_>>());
+    println!("  problems: {:?}", r.problems);
+}

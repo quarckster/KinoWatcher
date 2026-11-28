@@ -119,6 +119,42 @@ pub fn frame_info(b: &[u8]) -> Option<(Codec, usize, u32, u32)> {
     None
 }
 
+/// Codec, sample rate and channel count of the audio frame at the start of
+/// `b` (what a decoder needs to be opened with).
+pub fn audio_format(b: &[u8]) -> Option<(Codec, u32, u32)> {
+    const ACMOD: [u32; 8] = [2, 1, 2, 3, 3, 4, 4, 5];
+    let (codec, _, _, rate) = frame_info(b)?;
+    let channels = match codec {
+        Codec::Aac => match (((b[2] & 1) as u32) << 2) | (b[3] >> 6) as u32 {
+            7 => 8,
+            c => c,
+        },
+        Codec::Ac3 => {
+            if b.len() < 8 {
+                return None;
+            }
+            // acmod, then optional mix levels, then lfeon.
+            let bits = u16::from_be_bytes([b[6], b[7]]);
+            let acmod = (bits >> 13) as usize;
+            let mut pos = 3;
+            if acmod & 1 != 0 && acmod != 1 {
+                pos += 2;
+            }
+            if acmod & 4 != 0 {
+                pos += 2;
+            }
+            if acmod == 2 {
+                pos += 2;
+            }
+            let lfe = (bits >> (15 - pos)) & 1;
+            ACMOD[acmod] + lfe as u32
+        }
+        Codec::Eac3 => ACMOD[((b[4] >> 1) & 7) as usize] + (b[4] & 1) as u32,
+        _ => return None,
+    };
+    Some((codec, rate, channels))
+}
+
 /// Audio frames of the first audio stream in a TS segment, each with its
 /// presentation time. A PES timestamp belongs to the first frame that starts
 /// in that PES; later frames follow on by their sample count. `near` picks
@@ -293,7 +329,7 @@ pub(crate) mod build {
 
     /// An ADTS frame: AAC LC, 48 kHz, 6 channels, `len` bytes in total.
     pub fn adts(len: usize, fill: u8) -> Vec<u8> {
-        let mut f = vec![0xff, 0xf1, (1 << 6) | (3 << 2), (6 << 6) | ((len >> 11) & 3) as u8, (len >> 3) as u8, ((len & 7) << 5) as u8 | 0x1f, 0xfc];
+        let mut f = vec![0xff, 0xf1, (1 << 6) | (3 << 2) | 1, (2 << 6) | ((len >> 11) & 3) as u8, (len >> 3) as u8, ((len & 7) << 5) as u8 | 0x1f, 0xfc];
         f.resize(len, fill);
         f
     }
@@ -350,6 +386,18 @@ mod tests {
         assert_eq!(units.len(), 3);
         assert!(units.iter().all(|u| u.codec == Codec::Ac3 && u.data.len() == 1792));
         assert_eq!(units[1].pts - units[0].pts, 32_000_000);
+    }
+
+    #[test]
+    fn audio_formats() {
+        assert_eq!(audio_format(&build::adts(100, 0)), Some((Codec::Aac, 48000, 6)));
+        // AC3 3/2 + LFE: acmod 7 (3 bits), cmixlev, surmixlev, lfeon = 1.
+        let mut f = build::ac3(0);
+        f[6] = 0xeb; // as in kino.watch's AC3 dubs
+        f[7] = 0xf8;
+        assert_eq!(audio_format(&f), Some((Codec::Ac3, 48000, 6)));
+        f[6] = 0b0100_0000; // 2/0, dsurmod, lfeon = 0
+        assert_eq!(audio_format(&f), Some((Codec::Ac3, 48000, 2)));
     }
 
     #[test]
