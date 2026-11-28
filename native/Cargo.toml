@@ -1,5 +1,5 @@
 [workspace]
-members = ["player", "ndl-probe", "smp-probe", "luna-probe"]
+members = ["player", "abr-sim", "ndl-probe", "smp-probe", "luna-probe"]
 resolver = "2"
 
 [profile.release]

@@ -34,6 +34,8 @@ pub struct Download {
     pub transfer: f64,
     /// The video level, or None for audio.
     pub level: Option<usize>,
+    /// The level's advertised bits per second (0 for audio).
+    pub advertised: f64,
     /// Media seconds in the download.
     pub duration: f64,
 }
@@ -99,43 +101,42 @@ pub trait Abr: Send {
 }
 
 /// Learns how big segments really are compared with the advertised
-/// bandwidth (kino.watch's BANDWIDTH is about 70% of the real average), as
-/// one factor for the current scene.
-#[derive(Clone, Debug)]
+/// bandwidth. Sizes swing with the scene (kino.watch's 4K segments run from
+/// 0.5 to 13.6 MB), so the prediction is the larger of the recent scenes'
+/// ratio and the long-run ratio, which starts from a prior of 1.0.
+#[derive(Clone, Debug, Default)]
 pub struct SizeModel {
-    ratios: VecDeque<f64>,
-}
-
-impl Default for SizeModel {
-    fn default() -> Self {
-        SizeModel { ratios: VecDeque::new() }
-    }
+    recent: VecDeque<f64>,
+    sum: f64,
+    count: f64,
 }
 
 impl SizeModel {
-    /// Before any data: assume segments are 1.5× their advertised size.
-    const INITIAL: f64 = 1.5;
+    const PRIOR: f64 = 1.0;
+    const PRIOR_WEIGHT: f64 = 3.0;
 
-    pub fn learn(&mut self, d: &Download, levels: &[Level]) {
-        let Some(l) = d.level else { return };
-        if d.duration <= 0.0 || l >= levels.len() {
+    pub fn learn(&mut self, d: &Download) {
+        if d.level.is_none() || d.duration <= 0.0 || d.advertised <= 0.0 {
             return;
         }
-        let r = d.bytes as f64 * 8.0 / (levels[l].bandwidth * d.duration);
+        let r = d.bytes as f64 * 8.0 / (d.advertised * d.duration);
         if r.is_finite() && r > 0.0 {
-            self.ratios.push_back(r);
-            if self.ratios.len() > 3 {
-                self.ratios.pop_front();
+            self.recent.push_back(r);
+            if self.recent.len() > 3 {
+                self.recent.pop_front();
             }
+            self.sum += r;
+            self.count += 1.0;
         }
     }
 
     pub fn ratio(&self) -> f64 {
-        if self.ratios.is_empty() {
-            Self::INITIAL
-        } else {
-            self.ratios.iter().sum::<f64>() / self.ratios.len() as f64
+        let long = (self.sum + Self::PRIOR * Self::PRIOR_WEIGHT) / (self.count + Self::PRIOR_WEIGHT);
+        if self.recent.is_empty() {
+            return long;
         }
+        let recent = self.recent.iter().sum::<f64>() / self.recent.len() as f64;
+        recent.max(long)
     }
 
     /// Predicted bytes of a segment.
@@ -225,7 +226,9 @@ impl Estimator {
 
     /// Throughput lowered by the largest recent prediction error.
     pub fn robust(&self) -> Option<f64> {
-        let err = if self.errors.is_empty() { 0.25 } else { self.errors.iter().cloned().fold(0.0, f64::max) };
+        // Until a few predictions have been checked, assume they're off by half.
+        let seen = self.errors.iter().cloned().fold(0.0, f64::max);
+        let err = if self.errors.len() < 3 { seen.max(0.5) } else { seen };
         self.throughput().map(|t| t / (1.0 + err))
     }
 
@@ -243,12 +246,11 @@ pub struct Mpc {
     pub params: MpcParams,
     est: Estimator,
     sizes: SizeModel,
-    levels: Vec<Level>,
 }
 
 impl Mpc {
     pub fn new(params: MpcParams, initial_bps: Option<f64>) -> Self {
-        Mpc { params, est: Estimator::new(initial_bps), sizes: SizeModel::default(), levels: Vec::new() }
+        Mpc { params, est: Estimator::new(initial_bps), sizes: SizeModel::default() }
     }
 
     fn utility(levels: &[Level], l: usize) -> f64 {
@@ -324,13 +326,10 @@ impl Abr for Mpc {
 
     fn on_download(&mut self, d: &Download) {
         self.est.add(d);
-        let levels = std::mem::take(&mut self.levels);
-        self.sizes.learn(d, &levels);
-        self.levels = levels;
+        self.sizes.learn(d);
     }
 
     fn choose(&mut self, ctx: &Ctx) -> usize {
-        self.levels = ctx.levels.to_vec();
         self.plan(ctx, ctx.buffer, ctx.last, ctx.starting)
     }
 
@@ -530,7 +529,7 @@ mod tests {
     fn warm(abr: &mut dyn Abr, levels: &[Level], bps: f64, l: usize, n: usize) {
         for _ in 0..n {
             let bytes = (1.4 * levels[l].bandwidth * 10.0 / 8.0) as u64;
-            abr.on_download(&Download { bytes, ttfb: 0.08, transfer: bytes as f64 * 8.0 / bps, level: Some(l), duration: 10.0 });
+            abr.on_download(&Download { bytes, ttfb: 0.08, transfer: bytes as f64 * 8.0 / bps, level: Some(l), advertised: levels[l].bandwidth, duration: 10.0 });
         }
     }
 

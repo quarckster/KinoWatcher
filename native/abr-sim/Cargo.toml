@@ -1,0 +1,9 @@
+[package]
+name = "abr-sim"
+version = "0.1.0"
+edition = "2021"
+description = "Trace-driven simulator comparing the player's ABR with an hls.js model on real kino.watch segment sizes"
+publish = false
+
+[dependencies]
+player = { path = "../player" }
