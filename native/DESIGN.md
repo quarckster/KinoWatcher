@@ -188,10 +188,18 @@ native/
 5. **Tuning on the TV:** ABR weights against the simulator and real use,
    the seek sound gap, the audio feed lead, the buffer cap.
 
-## Open points
+## Decided details
 
-- Whether elevation survives an app update or must be re-run each time.
-- TLS for the CDN from Rust: `rustls` in the binary or the TV's own
-  libraries.
-- How short the audio feed lead can be before the decoder underruns.
-- Whether the AAC ↔ AC3 silence can be shortened.
+- **TLS:** `rustls`, built into the binary. The TV's OpenSSL 1.0 is long
+  past end of life.
+
+## To find out during implementation
+
+None of these needs a decision; each is settled by a test on the TV.
+
+- Whether an app update resets the service to its jailed, unprivileged
+  state, so that `elevate-service` has to run again (step 3). If it does,
+  the web app detects a service without decoder access and says so.
+- How short the audio feed lead can be before the decoder underruns
+  (step 5).
+- Whether the AAC ↔ AC3 silence can be shortened (step 5).
