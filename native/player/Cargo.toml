@@ -1,0 +1,10 @@
+[package]
+name = "player"
+version = "0.1.0"
+edition = "2021"
+description = "KinoWatcher's native HLS player core: playlists, fetching, demuxing, adaptive bitrate"
+publish = false
+
+[dependencies]
+ureq = { version = "3.5", default-features = false, features = ["rustls"] }
+url = "2.5"

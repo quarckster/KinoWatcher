@@ -1,0 +1,7 @@
+//! KinoWatcher's native HLS player core: playlists, fetching, demuxing and
+//! adaptive bitrate, independent of the TV's media pipeline (see
+//! native/DESIGN.md).
+
+pub mod demux;
+pub mod hls;
+pub mod media;
