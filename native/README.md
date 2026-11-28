@@ -38,7 +38,7 @@ binary as root outside the jail works:
     APPID=com.kinowatcher.ndlprobe \
       /media/developer/apps/usr/palm/applications/com.kinowatcher.ndlprobe/ndl-probe av:aac2:1
 
-Modes: `open` (video at 1080p/4K with source types 1–4, then audio),
+Modes: `play:…` (see below), `open` (video at 1080p/4K with source types 1–4, then audio),
 `audio:<pcm|aac2|aac6|ac3>[:<no-delay mode>]`, `av:…` (video first, then audio).
 
 Findings so far (webOS TV Lite 4.10.2, k5lp):
@@ -46,5 +46,9 @@ Findings so far (webOS TV Lite 4.10.2, k5lp):
 - Init, video open (1080p and 4K) and audio open (PCM, AAC 2/6 ch, AC3 6 ch) all
   succeed outside the jail.
 - NDL v1 only documents H.264 video; ss4s (moonlight-tv's media layer) only
-  offers H.264 on webOS 4. The open call accepts any source value, so whether
-  HEVC decodes needs frames fed (next step).
+  offers H.264 on webOS 4. The open call accepts any source value.
+- `play:<dir>[:<source>[:<delay s>]]` feeds real HLS4 segments (fMP4 or TS
+  video, TS/ADTS audio) in real time. With 30 s of 1080p HEVC Main10 (source 1
+  and 2): every frame accepted, 0 frame callbacks, no picture; the AAC 5.1
+  audio played. So NDL on this TV doesn't decode HEVC. (The probe has no window
+  of its own, so a visible picture also needs a foreground surface.)

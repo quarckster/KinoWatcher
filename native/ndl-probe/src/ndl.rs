@@ -64,6 +64,7 @@ extern "C" {
     fn NDL_DirectVideoPlay(buf: *mut c_void, size: c_uint) -> c_int;
     fn NDL_DirectVideoStop() -> c_int;
     fn NDL_DirectVideoSetCallback(cb: Option<VideoPlayCallback>) -> c_int;
+    fn NDL_DirectVideoPlayWithCallback(buf: *const c_void, size: c_uint, userdata: c_ulonglong) -> c_int;
 }
 
 /// NDL result: Ok, or the library's last error message.
@@ -122,6 +123,15 @@ pub fn video_set_area(x: i32, y: i32, w: i32, h: i32) -> Result {
 /// Feed one access unit (Annex B for H.264).
 pub fn video_play(data: &[u8]) -> Result {
     check(unsafe { NDL_DirectVideoPlay(data.as_ptr() as *mut c_void, data.len() as c_uint) })
+}
+
+/// Called by NDL per frame fed with `video_play_with_callback` (with its userdata).
+pub fn video_set_callback(cb: VideoPlayCallback) -> Result {
+    check(unsafe { NDL_DirectVideoSetCallback(Some(cb)) })
+}
+
+pub fn video_play_with_callback(data: &[u8], userdata: u64) -> Result {
+    check(unsafe { NDL_DirectVideoPlayWithCallback(data.as_ptr() as *const c_void, data.len() as c_uint, userdata) })
 }
 
 pub fn audio_open(mut info: AudioInfo) -> Result {

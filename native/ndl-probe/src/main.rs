@@ -1,5 +1,6 @@
 // Probe LG's NDL DirectMedia (webOS 4) from Rust.
 //
+//   ndl-probe play:<dir>[:<src>[:<delay>]]   feed fMP4 video + TS audio segments (play.rs)
 //   ndl-probe open    initialise NDL and try opening the video decoder with
 //                     each source type and size, and the AAC audio decoder
 //                     (no frames are fed)
@@ -10,14 +11,17 @@
 // gets its launch parameters (JSON) as argv[1] and writes to LOG.
 
 mod compat;
+mod mp4;
 mod ndl;
+mod play;
+mod ts;
 
 use std::io::Write;
 
-const APP_ID: &str = "com.kinowatcher.ndlprobe";
+pub const APP_ID: &str = "com.kinowatcher.ndlprobe";
 const LOG: &str = "/tmp/ndl-probe.log";
 
-fn step(what: &str, r: ndl::Result) -> bool {
+pub fn step(what: &str, r: ndl::Result) -> bool {
     match &r {
         Ok(()) => println!("  ok    {}", what),
         Err(e) => println!("  FAIL  {}: {}", what, e),
@@ -120,6 +124,14 @@ fn main() {
         "open" => probe_open(),
         m if m.starts_with("audio:") => probe_audio(&m[6..], false),
         m if m.starts_with("av:") => probe_audio(&m[3..], true),
+        // play:<dir>[:<video source type>[:<start delay s>]]
+        m if m.starts_with("play:") => {
+            let mut p = m[5..].split(':');
+            let dir = p.next().unwrap_or("/tmp/kwseg");
+            let source = p.next().and_then(|v| v.parse().ok()).unwrap_or(1);
+            let delay = p.next().and_then(|v| v.parse().ok()).unwrap_or(15);
+            play::play(dir, source, delay)
+        }
         _ => {
             println!("usage: ndl-probe open   (or launch with {{\"mode\":\"open\"}})");
             println!("AT_HWCAP = {:#x}", compat::getauxval(16));
