@@ -40,6 +40,8 @@ bool sf_play(StarfishMediaAPIs *api) { return api->Play(); }
 bool sf_pause(StarfishMediaAPIs *api) { return api->Pause(); }
 bool sf_push_eos(StarfishMediaAPIs *api) { return api->pushEOS(); }
 bool sf_unload(StarfishMediaAPIs *api) { return api->Unload(); }
+bool sf_seek(StarfishMediaAPIs *api, const char *millis) { return api->Seek(millis); }
+bool sf_flush(StarfishMediaAPIs *api) { return api->flush(); }
 bool sf_notify_foreground(StarfishMediaAPIs *api) { return api->notifyForeground(); }
 int64_t sf_current_playtime(StarfishMediaAPIs *api) { return api->getCurrentPlaytime(); }
 

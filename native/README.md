@@ -94,3 +94,28 @@ Findings (webOS TV Lite 4.10.2, k5lp, 2026-11-28):
   a trimmed master with one audio rendition (served as `file:///tmp/…`;
   `data:` URLs are rejected). `video.audioTracks` is populated and
   `luna://com.webos.media/selectTrack` (public) answers for `video.mediaId`.
+
+Watched and listened tests (same TV, sound to a soundbar over ARC, the web
+app in front with a transparent page, 2026-11-28):
+
+- **Picture under the web app**: with `html`/`body` backgrounds set to
+  `transparent` (no `appinfo.json` change) the pipeline's video shows through
+  and the page's own elements draw over it. AC3 5.1 is audible.
+- **Same-codec audio join** (`SMP_AUDIO2`, AAC 5.1 dub ↔ AAC 5.1 original
+  every 3 s, frames swapped at a frame boundary, no flush): seamless, also
+  with audio fed 3 s ahead. A studio intro is a bad clip for this: it has
+  its own silences.
+- **Codec change mid-stream** (AAC ↔ AC3 in a pipeline loaded for AAC): the
+  pipeline keeps playing and picks the new codec up, but with 0.5–1 s of
+  silence at every change.
+- **Quality switch** (`SMP_VIDEO_DIRS`, one variant per 10 s segment,
+  parameter sets before each segment's first frame, `adaptiveStreaming` max
+  size = the largest variant): 1080p → 480p → 720p and 1080p → 4K → 720p are
+  seamless; `VIDEO_INFO` reports each new size. 4K HEVC Main10 HDR plays
+  smoothly; the probe stays at ~19% of one core, 37 MB RSS with the whole
+  clip in memory.
+- **Seek** (`SMP_SEEK=6:20`, `Seek("<ms>")` then feeding from the next
+  keyframe): returns in ~70 ms, `SEEKDONE` follows, the jump is instant and
+  in sync, with a short gap in the sound.
+- **Home button**: the launcher overlays the app, the page gets
+  `visibilitychange` (hidden, then visible) and the pipeline keeps playing.
