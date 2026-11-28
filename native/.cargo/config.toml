@@ -1,0 +1,11 @@
+# Cross-compile for the LG TV: 32-bit ARMv7, softfp calling convention
+# (the TV has /lib/ld-linux.so.3, not the armhf loader). Links with the
+# openlgtv/buildroot-nc4 webOS SDK in ../toolchain (see native/README.md).
+
+[build]
+target = "armv7-unknown-linux-gnueabi"
+
+[target.armv7-unknown-linux-gnueabi]
+linker = "../toolchain/arm-webos-linux-gnueabi_sdk-buildroot/bin/arm-webos-linux-gnueabi-gcc"
+# The SoC (Cortex-A55) has NEON and VFPv4; keep the softfp ABI.
+rustflags = ["-C", "target-cpu=cortex-a7"]

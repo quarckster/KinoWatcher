@@ -12,3 +12,7 @@ KP WebApp_files/
 .claude/settings.local.json
 Кинопаб.html
 Кинопаб_files/
+
+# webOS cross toolchain (openlgtv/buildroot-nc4) and native build output
+toolchain/
+native/target/

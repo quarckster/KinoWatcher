@@ -1,0 +1,10 @@
+{
+  "id": "com.kinowatcher.ndlprobe",
+  "version": "0.1.0",
+  "vendor": "kinowatcher",
+  "type": "native",
+  "main": "ndl-probe",
+  "title": "NDL probe",
+  "icon": "icon.png",
+  "nativeLifeCycleInterfaceVersion": 2
+}

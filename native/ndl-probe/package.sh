@@ -1,0 +1,59 @@
+#!/bin/sh
+# Build ndl-probe and wrap it in a native-app IPK:
+#   native/target/com.kinowatcher.ndlprobe_<version>_arm.ipk
+# Install it like the web app (luna appInstallService/dev/install).
+set -eu
+cd "$(dirname "$0")/.."
+
+cargo build --release -p ndl-probe
+
+ID=com.kinowatcher.ndlprobe
+VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' ndl-probe/webos/appinfo.json)
+WORK=target/ipk-$ID
+OUT=target/${ID}_${VERSION}_arm.ipk
+
+rm -rf "$WORK"
+APP="$WORK/data/usr/palm/applications/$ID"
+PKG="$WORK/data/usr/palm/packages/$ID"
+mkdir -p "$APP" "$PKG" "$WORK/control"
+cp ndl-probe/webos/appinfo.json ndl-probe/webos/icon.png "$APP/"
+cp target/armv7-unknown-linux-gnueabi/release/ndl-probe "$APP/"
+chmod 755 "$APP/ndl-probe"
+printf '{\n  "id": "%s",\n  "version": "%s",\n  "app": "%s"\n}\n' "$ID" "$VERSION" "$ID" > "$PKG/packageinfo.json"
+SIZE=$(du -sb "$WORK/data" | cut -f1)
+
+cat > "$WORK/control/control" <<EOF
+Package: $ID
+Version: $VERSION
+Section: misc
+Priority: optional
+Architecture: all
+Installed-Size: $SIZE
+Maintainer: kinowatcher
+Description: NDL DirectMedia probe
+webOS-Package-Format-Version: 2
+webOS-Packager-Version: x.y.x
+EOF
+echo "2.0" > "$WORK/debian-binary"
+
+# Like ares-package: member names without a leading "./" (the TV's parser
+# rejects them).
+tar -C "$WORK/control" --owner=0 --group=0 -czf "$WORK/control.tar.gz" control
+tar -C "$WORK/data" --owner=0 --group=0 -czf "$WORK/data.tar.gz" usr
+# The ar container by hand: GNU ar writes "name/" member names, which the
+# TV's installer rejects ("ipk parsing" failed); ares-package writes plain ones.
+python3 - "$OUT" "$WORK/debian-binary" "$WORK/control.tar.gz" "$WORK/data.tar.gz" <<'PY'
+import os, sys, time
+out, members = sys.argv[1], sys.argv[2:]
+with open(out, "wb") as f:
+    f.write(b"!<arch>\n")
+    for path in members:
+        data = open(path, "rb").read()
+        name = os.path.basename(path)
+        hdr = "%-16s%-12d%-6d%-6d%-8s%-10d`\n" % (name, int(time.time()), 0, 0, "100644", len(data))
+        f.write(hdr.encode())
+        f.write(data)
+        if len(data) % 2:
+            f.write(b"\n")
+PY
+echo "$OUT"
