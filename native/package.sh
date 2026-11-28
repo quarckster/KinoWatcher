@@ -22,7 +22,21 @@ mkdir -p "$APP" "$PKG" "$WORK/control"
 cp "$CRATE/webos/appinfo.json" "$CRATE/webos/icon.png" "$APP/"
 cp "target/armv7-unknown-linux-gnueabi/release/$BIN" "$APP/"
 chmod 755 "$APP/$BIN"
-printf '{\n  "id": "%s",\n  "version": "%s",\n  "app": "%s"\n}\n' "$ID" "$VERSION" "$ID" > "$PKG/packageinfo.json"
+SERVICES=""
+# An optional native Luna service: webos/services.json names its id and
+# executable (a binary of the same crate).
+if [ -f "$CRATE/webos/services.json" ]; then
+    SID=$(sed -n 's/.*"id": *"\([^"]*\)".*/\1/p' "$CRATE/webos/services.json")
+    SBIN=$(sed -n 's/.*"executable": *"\([^"]*\)".*/\1/p' "$CRATE/webos/services.json")
+    SVC="$WORK/data/usr/palm/services/$SID"
+    mkdir -p "$SVC"
+    cp "$CRATE/webos/services.json" "$SVC/"
+    cp "target/armv7-unknown-linux-gnueabi/release/$SBIN" "$SVC/"
+    chmod 755 "$SVC/$SBIN"
+    printf '{\n  "name": "%s",\n  "version": "%s"\n}\n' "$SID" "$VERSION" > "$SVC/package.json"
+    SERVICES=$(printf ',\n  "services": ["%s"]' "$SID")
+fi
+printf '{\n  "id": "%s",\n  "version": "%s",\n  "app": "%s"%s\n}\n' "$ID" "$VERSION" "$ID" "$SERVICES" > "$PKG/packageinfo.json"
 SIZE=$(du -sb "$WORK/data" | cut -f1)
 
 cat > "$WORK/control/control" <<EOF

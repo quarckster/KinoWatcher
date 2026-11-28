@@ -1,5 +1,5 @@
 [workspace]
-members = ["ndl-probe", "smp-probe"]
+members = ["ndl-probe", "smp-probe", "luna-probe"]
 resolver = "2"
 
 [profile.release]

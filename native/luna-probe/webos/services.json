@@ -1,0 +1,11 @@
+{
+  "id": "com.kinowatcher.lunaprobe.service",
+  "description": "KinoWatcher Luna service probe",
+  "engine": "native",
+  "executable": "luna-probe",
+  "services": [
+    {
+      "name": "com.kinowatcher.lunaprobe.service"
+    }
+  ]
+}

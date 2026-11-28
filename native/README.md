@@ -119,3 +119,32 @@ app in front with a transparent page, 2026-11-28):
   in sync, with a short gap in the sound.
 - **Home button**: the launcher overlays the app, the page gets
   `visibilitychange` (hidden, then visible) and the pipeline keeps playing.
+
+Audio conversion cost with the TV's own FFmpeg 3.3 (`libavcodec.so.57`, a
+full build), 5.1 at 48 kHz, as a share of one core at real-time speed:
+decode AAC 1.4%, decode AC3 2.2%, AAC → AC3 448 kbps 4.9%, AC3 → E-AC3
+7.1%, AC3 → AAC 83%. So a pipeline that has to carry both codecs should be
+loaded for AC3, with AAC tracks converted.
+
+## luna-probe
+
+A native Luna service in Rust: `com.kinowatcher.lunaprobe.service` answers
+`/status` with its uid, whether `/dev/rtkmem` is reachable and who called.
+`package.sh` adds the service to the IPK when the crate has
+`webos/services.json` (`"engine": "native"`, `"executable"`).
+
+    ./package.sh luna-probe
+    luna-send -n 1 luna://com.kinowatcher.lunaprobe.service/status '{}'
+
+Findings (same TV, 2026-11-28):
+
+- The installer generates the service and role files under
+  `/var/luna-service2-dev` and starts the binary on the first call, inside
+  the jail: uid 5291, no `/dev/rtkmem`.
+- After Homebrew Channel's
+  `elevate-service com.kinowatcher.lunaprobe.service` (it rewrites `Exec` to
+  the bare binary and widens the role) the service runs as root outside the
+  jail, with `/dev/rtkmem` reachable. Not checked yet: whether a reinstall
+  regenerates the files, so that elevation has to be repeated.
+- The web app can call it with `PalmServiceBridge`, also from another
+  package; the service sees the caller's app id (`com.kinowatcher.app`).
