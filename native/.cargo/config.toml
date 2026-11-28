@@ -9,3 +9,10 @@ target = "armv7-unknown-linux-gnueabi"
 linker = "../toolchain/arm-webos-linux-gnueabi_sdk-buildroot/bin/arm-webos-linux-gnueabi-gcc"
 # The SoC (Cortex-A55) has NEON and VFPv4; keep the softfp ABI.
 rustflags = ["-C", "target-cpu=cortex-a7"]
+
+# C/C++ shims (cc crate) use the same SDK compilers.
+[env]
+CC_armv7_unknown_linux_gnueabi = { value = "../toolchain/arm-webos-linux-gnueabi_sdk-buildroot/bin/arm-webos-linux-gnueabi-gcc", relative = true }
+CXX_armv7_unknown_linux_gnueabi = { value = "../toolchain/arm-webos-linux-gnueabi_sdk-buildroot/bin/arm-webos-linux-gnueabi-g++", relative = true }
+AR_armv7_unknown_linux_gnueabi = { value = "../toolchain/arm-webos-linux-gnueabi_sdk-buildroot/bin/arm-webos-linux-gnueabi-ar", relative = true }
+WEBOS_SYSROOT = { value = "../toolchain/arm-webos-linux-gnueabi_sdk-buildroot/arm-webos-linux-gnueabi/sysroot", relative = true }

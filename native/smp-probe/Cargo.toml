@@ -1,0 +1,9 @@
+[package]
+name = "smp-probe"
+version = "0.1.0"
+edition = "2021"
+description = "Probe LG's Starfish media pipeline (BUFFERSTREAM, webOS 4) from Rust: feed kino.watch HLS4 HEVC/AAC"
+publish = false
+
+[build-dependencies]
+cc = "1.2"

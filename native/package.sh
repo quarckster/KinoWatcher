@@ -1,14 +1,17 @@
 #!/bin/sh
-# Build ndl-probe and wrap it in a native-app IPK:
-#   native/target/com.kinowatcher.ndlprobe_<version>_arm.ipk
+# Build a native crate and wrap it in a native-app IPK:
+#   ./package.sh ndl-probe  ->  target/<app id>_<version>_arm.ipk
+# The crate's webos/appinfo.json gives the app id, version and binary name.
 # Install it like the web app (luna appInstallService/dev/install).
 set -eu
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")"
+CRATE=${1:?usage: package.sh <crate>}
 
-cargo build --release -p ndl-probe
+cargo build --release -p "$CRATE"
 
-ID=com.kinowatcher.ndlprobe
-VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' ndl-probe/webos/appinfo.json)
+ID=$(sed -n 's/.*"id": *"\([^"]*\)".*/\1/p' "$CRATE/webos/appinfo.json")
+VERSION=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$CRATE/webos/appinfo.json")
+BIN=$(sed -n 's/.*"main": *"\([^"]*\)".*/\1/p' "$CRATE/webos/appinfo.json")
 WORK=target/ipk-$ID
 OUT=target/${ID}_${VERSION}_arm.ipk
 
@@ -16,9 +19,9 @@ rm -rf "$WORK"
 APP="$WORK/data/usr/palm/applications/$ID"
 PKG="$WORK/data/usr/palm/packages/$ID"
 mkdir -p "$APP" "$PKG" "$WORK/control"
-cp ndl-probe/webos/appinfo.json ndl-probe/webos/icon.png "$APP/"
-cp target/armv7-unknown-linux-gnueabi/release/ndl-probe "$APP/"
-chmod 755 "$APP/ndl-probe"
+cp "$CRATE/webos/appinfo.json" "$CRATE/webos/icon.png" "$APP/"
+cp "target/armv7-unknown-linux-gnueabi/release/$BIN" "$APP/"
+chmod 755 "$APP/$BIN"
 printf '{\n  "id": "%s",\n  "version": "%s",\n  "app": "%s"\n}\n' "$ID" "$VERSION" "$ID" > "$PKG/packageinfo.json"
 SIZE=$(du -sb "$WORK/data" | cut -f1)
 
@@ -30,7 +33,7 @@ Priority: optional
 Architecture: all
 Installed-Size: $SIZE
 Maintainer: kinowatcher
-Description: NDL DirectMedia probe
+Description: $CRATE
 webOS-Package-Format-Version: 2
 webOS-Packager-Version: x.y.x
 EOF

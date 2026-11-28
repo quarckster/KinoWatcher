@@ -1,0 +1,10 @@
+{
+  "id": "com.kinowatcher.smpprobe",
+  "version": "0.1.0",
+  "vendor": "kinowatcher",
+  "type": "native",
+  "main": "smp-probe",
+  "title": "SMP probe",
+  "icon": "icon.png",
+  "nativeLifeCycleInterfaceVersion": 2
+}

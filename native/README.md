@@ -1,8 +1,15 @@
 # Native experiments (Rust)
 
-Rust code for the TV itself, separate from the web app. For now: `ndl-probe`,
-which tests LG's NDL DirectMedia (the low-level decoder API moonlight-tv uses)
-on webOS 4.
+Rust code for the TV itself, separate from the web app. Two probes for a
+possible native player on webOS 4:
+
+- `ndl-probe`: LG's NDL DirectMedia (the low-level decoder API moonlight-tv
+  uses). Result: H.264 only here, no HEVC.
+- `smp-probe`: LG's Starfish media pipeline in BUFFERSTREAM mode, the path the
+  browser's MSE (and so hls.js) uses, via `libplayerAPIs` + `libAcbAPI`.
+
+`./package.sh <crate>` builds a crate and wraps it in a native-app IPK
+(`target/<app id>_<version>_arm.ipk`); install it like the web app.
 
 ## Toolchain
 
@@ -13,15 +20,12 @@ on webOS 4.
   `arm-webos-linux-gnueabi_sdk-buildroot-x86_64.tar.gz`), unpacked in
   `../toolchain/` (gitignored) and relocated once with its `relocate-sdk.sh`.
   It includes the NDL headers (`usr/include/libndl-media`).
-- `.cargo/config.toml` points cargo at that linker, so `cargo build --release`
-  in this directory cross-compiles.
+- `.cargo/config.toml` points cargo (and the `cc` crate, for C++ shims) at the
+  SDK compilers, so `cargo build --release` in this directory cross-compiles.
 - The SDK's glibc is 2.12 (the TV has 2.24). Rust's std needs `getauxval`
   (glibc 2.16+), so `ndl-probe/src/compat.rs` defines it.
 
 ## ndl-probe
-
-`ndl-probe/package.sh` builds a native-app IPK
-(`target/com.kinowatcher.ndlprobe_<ver>_arm.ipk`); install it like the web app.
 
 NDL registers on the Luna bus, so it only works for a process the app manager
 knows: a copy run from `/tmp` fails (`LSRegisterPubPriv FAILED`). Launched as
@@ -52,3 +56,19 @@ Findings so far (webOS TV Lite 4.10.2, k5lp):
   and 2): every frame accepted, 0 frame callbacks, no picture; the AAC 5.1
   audio played. So NDL on this TV doesn't decode HEVC. (The probe has no window
   of its own, so a visible picture also needs a foreground surface.)
+
+## smp-probe
+
+Loads a `BUFFERSTREAM` pipeline through LG's C++ `StarfishMediaAPIs`
+(`libplayerAPIs.so`, wrapped for Rust by `shim/starfish_c.cpp`) and registers
+it with ACB (`libAcbAPI.so`: decoder grant, display window, HDR type), as
+ss4s's `smp-webos4` module does. Then it feeds the same segment directories as
+`ndl-probe play:` (frames as Annex B / ADTS with PTS in ns) and counts
+`FRAMEREADY` events, one per decoded frame.
+
+    APPID=com.kinowatcher.smpprobe \
+      /media/developer/apps/usr/palm/applications/com.kinowatcher.smpprobe/smp-probe \
+      play:/tmp/kwseg:<delay s>:<audio 0|1>:<hdr 0|1>
+
+`SMP_CXX11_ABI=0|1` (build time) must match the TV's `libplayerAPIs.so`
+(`nm -D` shows `_ZN17StarfishMediaAPIs4FeedB5cxx11EPKc` for the new ABI).
