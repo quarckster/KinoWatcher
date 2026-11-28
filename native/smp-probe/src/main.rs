@@ -23,7 +23,11 @@ use std::os::raw::{c_char, c_int, c_long};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-const APP_ID: &str = "com.kinowatcher.smpprobe";
+/// The app the pipeline plays for (ACB only keeps a foreground app's
+/// pipeline): $SMP_APP_ID, e.g. the web app com.kinowatcher.app, or this probe.
+fn app_id() -> String {
+    std::env::var("SMP_APP_ID").unwrap_or_else(|_| "com.kinowatcher.smpprobe".into())
+}
 
 // ---- FFI: shim over StarfishMediaAPIs (shim/starfish_c.cpp) ----
 
@@ -212,25 +216,47 @@ fn play(dir: &str, delay_s: u64, with_audio: bool, hdr: bool) {
         Ok(v) => v,
         Err(e) => return println!("video: {}", e),
     };
-    let mut audio_frames = Vec::new();
+    // Audio: AAC as ADTS frames (timed by frame count), or AC3 as whole PES
+    // packets with their PTS (aligned to the first video PTS of 0).
+    let mut audio_units: Vec<(u64, Vec<u8>)> = Vec::new();
     if with_audio {
         for f in files(dir, "a", ".ts") {
             if let Ok(b) = std::fs::read(&f) {
-                audio_frames.extend(ts::adts_frames(&b));
+                audio_units.extend(ts::audio_units(&b));
             }
         }
     }
-    let (rate, channels) = audio_frames.first().map(|f| ts::adts_info(f)).unwrap_or((48000, 2));
+    let ac3 = audio_units.first().map(|u| u.1.starts_with(&[0x0b, 0x77])).unwrap_or(false);
+    let (mut rate, mut channels) = (48000u32, 2u32);
     let mut units: Vec<Unit> = video;
     let vcount = units.len();
-    for (i, f) in audio_frames.into_iter().enumerate() {
-        units.push((i as u64 * 1024 * 1_000_000_000 / rate as u64, false, f));
+    if ac3 {
+        channels = 6;
+        let base = audio_units.iter().map(|u| u.0).min().unwrap_or(0);
+        for (pts, data) in audio_units {
+            units.push(((pts - base) * 1_000_000_000 / 90_000, false, data));
+        }
+    } else if with_audio {
+        let mut frames = Vec::new();
+        for f in files(dir, "a", ".ts") {
+            if let Ok(b) = std::fs::read(&f) {
+                frames.extend(ts::adts_frames(&b));
+            }
+        }
+        if let Some(f) = frames.first() {
+            let (r, c) = ts::adts_info(f);
+            rate = r;
+            channels = c;
+        }
+        for (i, f) in frames.into_iter().enumerate() {
+            units.push((i as u64 * 1024 * 1_000_000_000 / rate as u64, false, f));
+        }
     }
     units.sort_by_key(|u| u.0);
     let duration_ns = units.last().map(|u| u.0).unwrap_or(0);
     println!(
-        "{} {}x{}: {} video units, {} audio frames ({} Hz, {} ch), {:.1} s",
-        codec, w, h, vcount, units.len() - vcount, rate, channels, duration_ns as f64 / 1e9
+        "{} {}x{}: {} video units, {} {} audio units ({} Hz, {} ch), {:.1} s",
+        codec, w, h, vcount, units.len() - vcount, if ac3 { "AC3" } else { "AAC" }, rate, channels, duration_ns as f64 / 1e9
     );
 
     for s in (1..=delay_s).rev() {
@@ -240,7 +266,9 @@ fn play(dir: &str, delay_s: u64, with_audio: bool, hdr: bool) {
         std::thread::sleep(Duration::from_secs(1));
     }
 
-    let app = CString::new(APP_ID).unwrap();
+    let app_id = app_id();
+    println!("playing for app {}", app_id);
+    let app = CString::new(app_id.clone()).unwrap();
     unsafe {
         let acb = AcbAPI_create();
         if !step(&format!("AcbAPI_create ({})", acb), acb != 0) || !step("AcbAPI_initialize(MSE)", AcbAPI_initialize(acb, PLAYER_TYPE_MSE, app.as_ptr(), on_acb)) {
@@ -256,7 +284,9 @@ fn play(dir: &str, delay_s: u64, with_audio: bool, hdr: bool) {
         let mid = CString::new(media_id).unwrap();
         AcbAPI_setMediaId(acb, mid.as_ptr());
 
-        let audio_codec = if with_audio {
+        let audio_codec = if with_audio && ac3 {
+            format!(",\"audio\":\"AC3\"}},\"ac3PlusInfo\":{{\"channels\":{},\"frequency\":{}}}", channels, rate / 1000)
+        } else if with_audio {
             format!(
                 ",\"audio\":\"AAC\"}},\"aacInfo\":{{\"channels\":{},\"format\":\"adts\",\"frequency\":{},\"profile\":2}}",
                 channels, rate / 1000
@@ -282,7 +312,7 @@ fn play(dir: &str, delay_s: u64, with_audio: bool, hdr: bool) {
                 "\"adaptiveStreaming\":{{\"audioOnly\":false,\"maxWidth\":{w},\"maxHeight\":{h},\"maxFrameRate\":30}}",
                 "}}}}]}}"
             ),
-            app = APP_ID, codec = codec, audio = audio_codec, need_audio = with_audio, w = w, h = h
+            app = app_id, codec = codec, audio = audio_codec, need_audio = with_audio, w = w, h = h
         );
         println!("  load payload {}", payload);
         let ctx = Box::into_raw(Box::new(Ctx { api, acb, hdr }));

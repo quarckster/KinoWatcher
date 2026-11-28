@@ -72,3 +72,25 @@ ss4s's `smp-webos4` module does. Then it feeds the same segment directories as
 
 `SMP_CXX11_ABI=0|1` (build time) must match the TV's `libplayerAPIs.so`
 (`nm -D` shows `_ZN17StarfishMediaAPIs4FeedB5cxx11EPKc` for the new ABI).
+
+Findings (webOS TV Lite 4.10.2, k5lp, 2026-11-28):
+
+- `libplayerAPIs` here uses the C++11 string ABI (`FeedB5cxx11`); no
+  `setHdrInfo`. The pipeline runs **in our process** (GStreamer with
+  `omxh265dec` + `dvovideosink`).
+- ACB only keeps the pipeline of the **foreground app**: as
+  `com.kinowatcher.smpprobe` (no window) it decoded 2 frames and ACB reported
+  "ACB(pipeline) was destroyed". Playing on behalf of the web app
+  (`SMP_APP_ID=com.kinowatcher.app`, web app in front) works.
+- 1080p HEVC Main10 HDR10 + AAC 5.1, and + AC3 5.1: played 31 s to
+  ENDOFSTREAM, 0 errors, 0 dropped, ~747/750 frames rendered (event 0x2f
+  carries rendered frames per interval). The pipeline reports
+  `"hdrType":"HDR10"` from the stream itself. Probe process: ~19% CPU,
+  21 MB RSS.
+- For comparison, the browser (Chromium 53) MSE accepts HEVC Main10 up to 4K,
+  AAC, AC3 and E-AC3, so hls.js reaches the same decoders. The built-in
+  `<video>` HLS player stalls on kino.watch's HLS4 master (16 audio + 47
+  subtitle renditions; even 16 audio renditions alone stall at t=0) but plays
+  a trimmed master with one audio rendition (served as `file:///tmp/…`;
+  `data:` URLs are rejected). `video.audioTracks` is populated and
+  `luna://com.webos.media/selectTrack` (public) answers for `video.mediaId`.

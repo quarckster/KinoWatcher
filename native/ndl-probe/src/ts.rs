@@ -122,3 +122,60 @@ pub fn video_units(buf: &[u8]) -> Vec<(u64, Vec<u8>)> {
     }
     out
 }
+
+/// PES payloads of the first audio stream (stream id 0xC0–0xDF or private
+/// stream 1, 0xBD) with their PTS in 90 kHz units: whole packets, for codecs
+/// we don't split into frames (e.g. AC3, whose frames start with 0x0B77).
+#[allow(dead_code)]
+pub fn audio_units(buf: &[u8]) -> Vec<(u64, Vec<u8>)> {
+    let mut pid_sel: Option<u16> = None;
+    let mut out: Vec<(u64, Vec<u8>)> = Vec::new();
+    let mut cur: Option<(u64, Vec<u8>)> = None;
+    for pkt in buf.chunks_exact(188) {
+        if pkt[0] != 0x47 {
+            continue;
+        }
+        let pusi = pkt[1] & 0x40 != 0;
+        let pid = (((pkt[1] & 0x1f) as u16) << 8) | pkt[2] as u16;
+        let afc = (pkt[3] >> 4) & 3;
+        let mut p = 4;
+        if afc & 2 != 0 {
+            p += 1 + pkt[4] as usize;
+        }
+        if afc & 1 == 0 || p >= 188 {
+            continue;
+        }
+        let data = &pkt[p..];
+        let is_audio_pes = |d: &[u8]| d.len() > 13 && d[0] == 0 && d[1] == 0 && d[2] == 1 && ((0xc0..=0xdf).contains(&d[3]) || d[3] == 0xbd);
+        if pusi && is_audio_pes(data) {
+            if pid_sel.is_none() {
+                pid_sel = Some(pid);
+            }
+            if Some(pid) != pid_sel {
+                continue;
+            }
+            if let Some(u) = cur.take() {
+                out.push(u);
+            }
+            let pts = if data[7] & 0x80 != 0 {
+                (((data[9] >> 1) & 0x07) as u64) << 30
+                    | (data[10] as u64) << 22
+                    | ((data[11] >> 1) as u64) << 15
+                    | (data[12] as u64) << 7
+                    | (data[13] >> 1) as u64
+            } else {
+                out.last().map(|u| u.0).unwrap_or(0)
+            };
+            let hdr = 9 + data[8] as usize;
+            cur = Some((pts, data[hdr.min(data.len())..].to_vec()));
+        } else if Some(pid) == pid_sel {
+            if let Some(u) = cur.as_mut() {
+                u.1.extend_from_slice(data);
+            }
+        }
+    }
+    if let Some(u) = cur {
+        out.push(u);
+    }
+    out
+}
