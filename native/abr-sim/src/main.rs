@@ -609,7 +609,7 @@ fn main() {
                     net,
                     abr: (a.make)(net),
                     cap_secs: a.cap_secs,
-                    cap_bytes: 96 << 20,
+                    cap_bytes: std::env::var("SIM_CAP_MB").ok().and_then(|v| v.parse::<u64>().ok()).unwrap_or(96) << 20,
                     t: 0.0,
                     playing: false,
                     buffer: VecDeque::new(),
