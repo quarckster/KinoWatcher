@@ -62,5 +62,13 @@ export default defineConfig({
       output: { codeSplitting: false },
     },
   },
-  server: { port: 5173 },
+  // The dev server only needs the web app. By default it would scan every
+  // HTML file in the tree for dependencies and watch everything, including
+  // the webOS SDK (toolchain/) and Rust's build output: thousands of files,
+  // enough to run Node out of memory.
+  optimizeDeps: { entries: ["index.html"] },
+  server: {
+    port: 5173,
+    watch: { ignored: ["**/toolchain/**", "**/native/**", "**/out/**", "**/dist/**", "**/*_files/**"] },
+  },
 });
