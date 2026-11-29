@@ -18,7 +18,8 @@
 //! root outside the app jail (Homebrew Channel's elevate-service), which
 //! `info` reports.
 //!
-//! Debug log: create /tmp/kwplayer.debug, read /tmp/kwplayer.log.
+//! Debug log: create /tmp/kwplayer.debug, read /tmp/kwplayer.log; then
+//! /tmp/kwplayer.rate (Mbps) caps all downloads, to try the ABR.
 
 #[cfg(target_arch = "arm")]
 #[path = "../../../ndl-probe/src/compat.rs"]
@@ -280,6 +281,18 @@ mod service {
                     dup2(fd, 2);
                 }
             }
+            // Pipeline events and the engine's trace too; and a download
+            // cap in Mbps read from /tmp/kwplayer.rate (for the ABR).
+            std::env::set_var("KW_VERBOSE", "1");
+            std::env::set_var("PLAYER_LOG", "1");
+            std::thread::spawn(|| loop {
+                let mbps = std::fs::read_to_string("/tmp/kwplayer.rate").ok().and_then(|s| s.trim().parse::<f64>().ok()).unwrap_or(0.0);
+                let bps = (mbps * 1e6) as u64;
+                if player::fetch::RATE_LIMIT.swap(bps, std::sync::atomic::Ordering::Relaxed) != bps {
+                    eprintln!("service: download cap {} Mbps", mbps);
+                }
+                std::thread::sleep(std::time::Duration::from_millis(500));
+            });
         }
         let name = name();
         eprintln!("service: {} {} starting as uid {}", name, VERSION, unsafe { geteuid() });

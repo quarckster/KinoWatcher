@@ -3,6 +3,8 @@
 //! a download (a seek, or abandoning a segment that would arrive too late).
 
 use std::io::Read;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use ureq::{Agent, ResponseExt};
@@ -61,6 +63,29 @@ impl Default for Fetcher {
 
 const CHUNK: usize = 64 * 1024;
 
+/// A cap on all downloads together, bits per second (0: none): for trying
+/// the ABR on a slow network (the service's debug mode sets it).
+pub static RATE_LIMIT: AtomicU64 = AtomicU64::new(0);
+/// When the capped link is free again.
+static LINK_FREE: Mutex<Option<Instant>> = Mutex::new(None);
+
+/// Wait as long as `bytes` take at the capped rate, shared by all downloads.
+fn throttle(bytes: usize) {
+    let rate = RATE_LIMIT.load(Ordering::Relaxed);
+    if rate == 0 {
+        return;
+    }
+    let now = Instant::now();
+    let until = {
+        let mut free = LINK_FREE.lock().unwrap();
+        let start = free.filter(|f| *f > now).unwrap_or(now);
+        let until = start + Duration::from_secs_f64(bytes as f64 * 8.0 / rate as f64);
+        *free = Some(until);
+        until
+    };
+    std::thread::sleep(until.saturating_duration_since(now));
+}
+
 impl Fetcher {
     pub fn new() -> Self {
         let config = Agent::config_builder()
@@ -103,6 +128,7 @@ impl Fetcher {
                 break;
             }
             data.extend_from_slice(&buf[..n]);
+            throttle(n);
             let p = Progress { bytes: data.len() as u64, total, ttfb, transfer: body_start.elapsed() };
             if !progress(&p) {
                 return Err(FetchError::Cancelled);
