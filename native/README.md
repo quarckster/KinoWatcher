@@ -244,3 +244,17 @@ Tested from the KinoWatcher page with `PalmServiceBridge`:
   running; it exits after 30 s without player or subscribers. A page
   reload does not cancel the old page's subscription promptly, so the web
   app must call `stop` itself when leaving the player.
+
+## In the web app (step 4, 2026-11-29)
+
+`npm run package` puts `player-service` into the app's IPK as
+`com.kinowatcher.app.player` (when `toolchain/` is present). The web app
+(`src/player/service.ts`) checks it at launch and, after every install,
+elevates it through Homebrew Channel's `exec` (tested: jailed uid 6913 →
+root with decoder access in ~7 s). The player's third engine,
+"KinoWatcher (native)", is the default unless another was chosen; while
+it plays `html.native-video` makes the page transparent, and
+`src/player/cues.ts` draws subtitles (kino.watch: WebVTT segments of 10
+minutes on the film's timeline) in the chosen subtitle look. If the
+service fails, playback continues with hls.js; expired links go through
+the usual recovery. Leaving the player calls `stop`.
