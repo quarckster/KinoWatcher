@@ -62,10 +62,12 @@ pub struct Config {
     /// Seconds of audio handed to the sink ahead of the position (a dub
     /// change is heard after at most this long).
     pub audio_lead: f64,
-    /// Seconds of video and audio handed over while the position isn't
-    /// moving (start, after a seek or pause, a stall): LG's pipeline only
+    /// Seconds of video handed over while the position isn't moving
+    /// (start, after a seek or pause, a stall): LG's pipeline only
     /// (re)starts with a deeper queue than it needs to keep playing.
     pub start_lead: f64,
+    /// The same for audio (kept short: a dub change joins after it).
+    pub start_audio_lead: f64,
     pub max_buffer_secs: f64,
     pub max_buffer_bytes: usize,
     /// The panel's height: never fetch larger variants.
@@ -75,7 +77,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { video_lead: 3.0, audio_lead: 1.0, start_lead: 10.0, max_buffer_secs: 600.0, max_buffer_bytes: 96 << 20, max_height: 2160, abr: AbrKind::Mpc }
+        Config { video_lead: 3.0, audio_lead: 1.0, start_lead: 10.0, start_audio_lead: 2.0, max_buffer_secs: 600.0, max_buffer_bytes: 96 << 20, max_height: 2160, abr: AbrKind::Mpc }
     }
 }
 
@@ -215,6 +217,8 @@ struct Inner {
     eos_sent: bool,
     /// (segment start, variant) of video segments as they were fed.
     shown: VecDeque<(Ns, Option<usize>)>,
+    /// The feeder asks the loader to seek here (to reload the sink).
+    reseek: Option<Ns>,
 }
 
 impl Inner {
@@ -315,6 +319,17 @@ impl Player {
     }
 
     pub fn command(&self, c: Command) {
+        // Pause and play go straight to the feeder: the loader may be busy
+        // with a download for a second or more.
+        match c {
+            Command::Pause | Command::Play => {
+                let mut i = self.shared.lock();
+                i.cmds.push_back(if c == Command::Pause { FeedCmd::Pause } else { FeedCmd::Play });
+                self.shared.cv.notify_all();
+                return;
+            }
+            _ => {}
+        }
         match c {
             Command::Seek(_) | Command::Stop => self.shared.cancel.store(true, Ordering::SeqCst),
             Command::SetAudio(_) | Command::SetQuality(_) => self.shared.soon.store(true, Ordering::SeqCst),
@@ -356,7 +371,7 @@ fn pick(i: &mut Inner, cfg: &Config, starting: bool, video: bool) -> Option<Unit
     let lead = match (video, starting) {
         (true, true) => cfg.video_lead.max(cfg.start_lead),
         (true, false) => cfg.video_lead,
-        (false, true) => cfg.audio_lead.max(cfg.start_lead),
+        (false, true) => cfg.audio_lead.max(cfg.start_audio_lead),
         (false, false) => cfg.audio_lead,
     };
     let queue = if video { &i.video } else { &i.audio };
@@ -430,6 +445,10 @@ fn feeder(sh: Arc<Shared>, mut sink: Box<dyn Sink>, cfg: Config) {
                 FeedCmd::Pause => {
                     paused = true;
                     sink.pause();
+                    if sink.needs_reload() {
+                        let mut i = sh.lock();
+                        i.reseek = Some(sink.position().unwrap_or(i.pos()));
+                    }
                 }
                 FeedCmd::Play => {
                     paused = false;
@@ -791,12 +810,24 @@ impl Loader {
         }
         self.sh.lock().has_audio = true;
         self.sh.status().duration = self.timeline().duration();
+        // Start at the keyframe opening the segment that holds the start
+        // position, with audio from there too: LG's pipeline only starts its
+        // clock where there's audio, and a seek right after loading is
+        // unreliable (it never starts with AC3).
         let start = self.opts.start.max(0.0);
+        let seg = &self.timeline().segments[self.timeline().segment_at(start)];
+        let start = if start > 0.0 { seg.start } else { 0.0 };
+        self.sh.lock().anchor = from_secs(start);
+        self.sh.status().position = start;
         self.position_at(start);
 
         loop {
             if self.handle_commands()? == Flow::Stop {
                 return Ok(());
+            }
+            let reseek = self.sh.lock().reseek.take();
+            if let Some(t) = reseek {
+                self.seek(secs(t));
             }
             let (pos, v_end, a_end, bytes, starting) = self.snapshot();
             let n_video = self.timeline().segments.len();
@@ -1265,7 +1296,8 @@ mod tests {
         let r = sink.report();
         clean(&r);
         assert_eq!(r.first_video, vec![(4 * SECOND, true)]);
-        assert_eq!(r.opened.unwrap().start, 5 * SECOND);
+        // Playback starts at the keyframe opening that segment.
+        assert_eq!(r.opened.unwrap().start, 4 * SECOND);
         // Nothing before the segment holding the start was fetched.
         assert!(!srv.control.lock().unwrap().requests.iter().any(|r| r.ends_with("/s0.m4s") || r.ends_with("/s1.m4s")));
     }

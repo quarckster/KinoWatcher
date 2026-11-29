@@ -44,6 +44,11 @@ pub trait Sink: Send {
     /// before `to` follow.
     fn seek(&mut self, to: Ns) -> Result<(), String>;
     fn pause(&mut self);
+    /// The sink can't resume from a pause as it is: the engine seeks to the
+    /// position instead (LG's pipeline after an audio codec change).
+    fn needs_reload(&mut self) -> bool {
+        false
+    }
     fn play(&mut self);
     /// No more units will come.
     fn end_of_stream(&mut self);
