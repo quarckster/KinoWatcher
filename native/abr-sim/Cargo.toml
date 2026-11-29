@@ -2,6 +2,7 @@
 name = "abr-sim"
 version = "0.1.0"
 edition = "2021"
+license = "GPL-3.0-or-later"
 description = "Trace-driven simulator comparing the player's ABR with an hls.js model on real kino.watch segment sizes"
 publish = false
 
