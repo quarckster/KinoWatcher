@@ -123,12 +123,6 @@ async function probe(): Promise<boolean> {
   return ready(again);
 }
 
-/** Forget the result (e.g. after the service failed). */
-export function resetAvailability(): void {
-  availability = null;
-  known = null;
-}
-
 export interface ServiceStatus {
   state: "idle" | "loading" | "buffering" | "playing" | "paused" | "ended" | "error";
   positionMs?: number;

@@ -22,10 +22,6 @@ export function setScope(el: HTMLElement): void {
   scope = el;
 }
 
-export function getScope(): HTMLElement {
-  return scope;
-}
-
 function visible(n: HTMLElement): boolean {
   return n.offsetParent !== null && !(n as any).disabled;
 }
