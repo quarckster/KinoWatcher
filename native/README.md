@@ -179,3 +179,41 @@ Findings (2026-11-28):
   full-speed download bursts, ~5% otherwise. RSS ~105 MB with the full
   96 MB buffer of 4K, so the cap likely needs lowering (step 5), and
   downloads could be paced when the buffer is healthy.
+
+## Playing through LG's pipeline (step 2, 2026-11-29)
+
+`SmpSink` (`player/src/smp.rs`) calls `libplayerAPIs` through its C++
+symbols and `libAcbAPI`; `kwplay --sink smp` plays a master URL on the TV
+(installed as `com.kinowatcher.kwplay`; run its binary as root with
+`APPID=com.kinowatcher.kwplay`, KinoWatcher in front with a transparent
+page). Watched on the TV: 4K HDR from 10:00, dub changes, pause, seek to
+50:00, all smooth and in sync.
+
+What the pipeline needs, learned the hard way:
+
+- **Clock**: `getCurrentPlaytime()` (ns) gives the position; FRAMEREADY
+  never comes in this mode. ACB must be set to "playing" when LOADCOMPLETED
+  arrives, or nothing renders.
+- **Timestamps**: the clock starts at 0 when loaded, so a first frame
+  stamped 594 s would show ten minutes later. Timestamps are fed relative
+  to the first video unit, and every seek re-bases at the keyframe it lands
+  on (no negative times, no reload for backward seeks).
+- **Loading and seeking**: a pipeline completes loading only once it has
+  data (video and audio), and `Seek` is refused before that; a seek drops
+  everything fed before it, so after a seek the decoder needs a keyframe
+  again. Hence: start at the keyframe opening the start segment, no seek;
+  seek a loaded pipeline first, then feed from the keyframe. Seeks are
+  issued from the feeding thread, which keeps feeding (SEEKDONE only comes
+  once data arrives): playing again ~1.5–2.5 s after a seek.
+- **Memory**: fed data must stay alive after `Feed` returns (the pipeline
+  reads it later). The video queue is kept under 6 MB: at the declared 8 MB
+  it answers BufferFull and pauses itself for seconds. It needs ~10 s of
+  video queued to start (3 s to keep playing); audio 2 s.
+- **Audio codecs**: the pipeline decodes only the codec it was loaded
+  with (AC3 into an AAC pipeline is silent; declared AC3 with AAC data never
+  loads). A dub change across codecs reloads it (held video from the last
+  keyframe fed twice: to complete the load, and again after the seek):
+  ~1 s pause, no jump. Same-codec changes stay seamless.
+- **Engine**: the memory cap must never hold back audio that trails the
+  video (after a dub change audio restarts at the position while video is
+  minutes ahead), nor video under 10 s ahead.

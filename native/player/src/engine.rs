@@ -217,8 +217,6 @@ struct Inner {
     eos_sent: bool,
     /// (segment start, variant) of video segments as they were fed.
     shown: VecDeque<(Ns, Option<usize>)>,
-    /// The feeder asks the loader to seek here (to reload the sink).
-    reseek: Option<Ns>,
 }
 
 impl Inner {
@@ -445,10 +443,6 @@ fn feeder(sh: Arc<Shared>, mut sink: Box<dyn Sink>, cfg: Config) {
                 FeedCmd::Pause => {
                     paused = true;
                     sink.pause();
-                    if sink.needs_reload() {
-                        let mut i = sh.lock();
-                        i.reseek = Some(sink.position().unwrap_or(i.pos()));
-                    }
                 }
                 FeedCmd::Play => {
                     paused = false;
@@ -514,6 +508,22 @@ fn feeder(sh: Arc<Shared>, mut sink: Box<dyn Sink>, cfg: Config) {
             }
         }
         if last_status.elapsed() >= Duration::from_millis(100) {
+            if std::env::var_os("PLAYER_LOG").is_some() && last_status.elapsed() >= Duration::from_millis(100) {
+                let i = sh.lock();
+                let front = |q: &VecDeque<Seg>| q.front().and_then(|s| s.units.front()).map(|u| format!("{:.3}", secs(u.pts)));
+                let pend = |k: usize| pending[k].as_ref().map(|p| format!("{:.3}", secs(p.1.pts)));
+                eprintln!(
+                    "feeder: pos {:?} starting {} | video front {:?} pending {:?} | audio front {:?} pending {:?} segs {} fed_end {:?}",
+                    pos.map(secs),
+                    starting,
+                    front(&i.video),
+                    pend(0),
+                    front(&i.audio),
+                    pend(1),
+                    i.audio.len(),
+                    i.fed_audio_end.map(secs)
+                );
+            }
             last_status = Instant::now();
             // A position that stops moving while playing is a stall.
             let now = Instant::now();
@@ -825,17 +835,17 @@ impl Loader {
             if self.handle_commands()? == Flow::Stop {
                 return Ok(());
             }
-            let reseek = self.sh.lock().reseek.take();
-            if let Some(t) = reseek {
-                self.seek(secs(t));
-            }
             let (pos, v_end, a_end, bytes, starting) = self.snapshot();
             let n_video = self.timeline().segments.len();
             let n_audio = if self.muxed_audio { 0 } else { self.audio_list().map(|m| m.segments.len()).unwrap_or(0) };
             let max_secs = from_secs(self.cfg.max_buffer_secs);
             let room = bytes < self.cfg.max_buffer_bytes;
-            let want_video = self.next_video < n_video && v_end - pos < max_secs && room;
-            let want_audio = self.next_audio < n_audio && a_end - pos < max_secs && room;
+            // The cap never starves playback: under 10 s ahead, fetch anyway.
+            let want_video = self.next_video < n_video && v_end - pos < max_secs && (room || v_end - pos < from_secs(10.0));
+            // Audio is small: the memory cap never holds it back while it is
+            // behind the video (after a dub change it restarts from the
+            // position while the video is minutes ahead).
+            let want_audio = self.next_audio < n_audio && a_end - pos < max_secs && (room || a_end < v_end);
             if want_audio && (!want_video || a_end <= v_end) {
                 self.fetch_audio()?;
             } else if want_video {
@@ -1338,6 +1348,23 @@ mod tests {
         // Heard soon: within the audio lead (0.5 s) + a segment download.
         let switched_at = r.audio_tags[first_new].0;
         assert!(switched_at < 4 * SECOND, "{}", switched_at);
+    }
+
+    #[test]
+    fn dub_switch_refills_audio_with_a_full_buffer() {
+        let srv = server();
+        let sink = MockSink::new(2.0);
+        // A cap the video alone exceeds: only audio may still be fetched.
+        let cfg = Config { video_lead: 1.0, audio_lead: 0.5, start_lead: 2.0, max_buffer_bytes: 600, ..Config::default() };
+        let p = Player::start(&srv.url("/master.m3u8"), Options::default(), cfg, Box::new(sink.clone()));
+        wait(&p, "playing", 10.0, |s| s.state == State::Playing && s.position > 1.0);
+        p.command(Command::SetAudio(1));
+        wait(&p, "the end", 20.0, |s| s.state == State::Ended);
+        p.stop();
+        let r = sink.report();
+        clean(&r);
+        assert!(r.audio_gaps.is_empty(), "{:?}", r.audio_gaps);
+        assert_eq!(r.stalls, 0);
     }
 
     #[test]

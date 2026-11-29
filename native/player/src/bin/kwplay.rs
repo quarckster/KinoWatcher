@@ -105,10 +105,12 @@ fn main() {
         if let Some(st) = &smp_stats {
             use std::sync::atomic::Ordering::Relaxed;
             return format!(
-                "smp fed {} v / {} a (dropped {} a), full {}, frames {} at {:.3}, playtime {}",
+                "smp fed {} v / {} a (dropped {}, skipped {}, replay {}), full {}, frames {} at {:.3}, playtime {}",
                 st.video.load(Relaxed),
                 st.audio.load(Relaxed),
                 st.dropped_audio.load(Relaxed),
+                st.skipped_audio.load(Relaxed),
+                st.replay_queued.load(Relaxed),
                 st.full.load(Relaxed),
                 st.frames.load(Relaxed),
                 st.frame_pts.load(Relaxed) as f64 / 1e9,

@@ -15,11 +15,12 @@
 use std::ffi::{c_void, CStr, CString};
 use std::os::raw::{c_char, c_int, c_long};
 use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
+use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Instant;
 
 use crate::media::{Codec, Ns, Unit, SECOND};
-use crate::sink::{Feed, Sink, StreamInfo};
+use crate::sink::{AudioInfo, Feed, Sink, StreamInfo};
 
 // ------------------------------------------------------- libplayerAPIs (C++)
 
@@ -67,9 +68,6 @@ extern "C" {
     #[link_name = "_ZdlPv"]
     fn cxx_delete(p: *mut c_void);
 }
-
-/// Most video bytes queued in the pipeline ahead of the position.
-const VIDEO_QUEUE_MAX: usize = 6 << 20;
 
 /// LG's header declares the class as 76 + 8 + 4096 bytes of padding.
 const SF_SIZE: usize = 8192;
@@ -119,6 +117,9 @@ pub struct SmpStats {
     pub frame_pts: AtomicI64,
     pub last_reply: Mutex<String>,
     pub flow: AtomicU64,
+    /// Audio skipped (already part of a reload), queued in a replay.
+    pub skipped_audio: AtomicU64,
+    pub replay_queued: AtomicU64,
     /// getCurrentPlaytime's raw value, last read.
     pub playtime: AtomicI64,
 }
@@ -228,6 +229,24 @@ extern "C" fn on_event(t: c_int, num: i64, s: *const c_char, data: *mut c_void) 
 
 // ------------------------------------------------------------------ sink
 
+/// A unit fed to the pipeline: its data must stay alive after Feed returns
+/// (the pipeline reads it later), and units since the last keyframe are
+/// needed again when the pipeline is reloaded for another audio codec.
+struct Held {
+    unit: Unit,
+    /// Fed to the current pipeline timeline (`SmpSink::gen`).
+    gen: u64,
+}
+
+/// Reloading the pipeline for another audio codec.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Replay {
+    /// The new pipeline is fed (it only completes loading once it has data).
+    Loading,
+    /// Loaded and seeked; the data is fed again (the seek dropped it).
+    AfterSeek,
+}
+
 pub struct SmpSink {
     app_id: String,
     obj: Box<[u64]>,
@@ -237,37 +256,47 @@ pub struct SmpSink {
     paused: bool,
     verbose: bool,
     stats: std::sync::Arc<SmpStats>,
-    /// Timestamps ($SMP_START_MODE): "rebase" (the default) feeds them
-    /// relative to the first video unit after loading, because the
-    /// pipeline's clock starts at 0 and would wait until a frame stamped
-    /// 594 s is due; "abs" feeds media time (only works from 0:00); "seek"
-    /// seeks right after loading (slow; with AC3 it never starts).
-    mode: String,
     /// What the pipeline was opened with (to reload it).
     info: Option<StreamInfo>,
-    start: Ns,
+    /// Media time of the pipeline timeline's 0. Its clock starts at 0 when
+    /// loaded (a frame stamped 594 s would show ten minutes later), so
+    /// timestamps are fed relative to the first video unit; every seek
+    /// re-bases at the keyframe it lands on.
     base: Option<Ns>,
-    /// $SMP_PTS=dts: feed video decode times (as the probe did).
-    dts_mode: bool,
-    /// Fed data, kept alive until played: the pipeline reads it after Feed
-    /// returns. (pts, bytes)
-    held: std::collections::VecDeque<(Ns, Vec<u8>, bool)>,
-    held_bytes: usize,
-    error_since: Option<Instant>,
-    /// When the last seek (or load, which may seek) was issued.
-    seek_at: Instant,
-    /// pts of the first video unit since open (audio before it is dropped).
+    /// pts of the first video unit on this timeline (audio before it is
+    /// dropped: there is nothing to play it with).
     first_video: Option<Ns>,
-    /// A seek waiting for the first video unit (the new timeline origin).
+    /// A seek waiting for the first video unit after it (the new origin).
     pending_seek: Option<Ns>,
-    /// Audio of another codec than loaded was fed (see `seek`).
-    codec_changed: bool,
-    cur_audio: Option<crate::sink::AudioInfo>,
     /// A seek (ms on the pipeline's timeline) waiting for the load.
     deferred_seek: Option<i64>,
+    held: VecDeque<Held>,
+    held_bytes: usize,
+    gen: u64,
+    error_since: Option<Instant>,
+    /// The audio codec the pipeline was loaded with: it decodes no other.
+    audio_codec: Option<Codec>,
+    /// Units to feed again, audio and video apart (audio goes first: the
+    /// queues are separate, and video from the keyframe alone can fill its
+    /// queue before the pipeline, which needs audio to load, has any).
+    replay: [Vec<Unit>; 2],
+    replay_at: [usize; 2],
+    replay_phase: Option<Replay>,
+    /// Where playback continues after a reload (the new audio's start).
+    replay_to: Ns,
+    /// Audio up to here went into a reload already.
+    skip_audio_to: Option<Ns>,
 }
 
 unsafe impl Send for SmpSink {}
+
+/// Most video bytes queued in the pipeline ahead of the position: at its
+/// declared 8 MB limit it answers BufferFull and pauses itself for seconds.
+const VIDEO_QUEUE_MAX: usize = 6 << 20;
+/// Most bytes kept alive in `held`.
+const HELD_MAX: usize = 96 << 20;
+/// Most bytes waiting in a replay while the new pipeline loads.
+const REPLAY_MAX: usize = 48 << 20;
 
 impl SmpSink {
     /// A pipeline playing for `app_id` (the foreground app).
@@ -281,33 +310,45 @@ impl SmpSink {
             paused: false,
             verbose,
             stats: std::sync::Arc::new(SmpStats { frame_pts: AtomicI64::new(-1), ..SmpStats::default() }),
-            mode: std::env::var("SMP_START_MODE").unwrap_or_else(|_| "rebase".into()),
             info: None,
-            start: 0,
             base: None,
-            dts_mode: std::env::var("SMP_PTS").map(|v| v == "dts").unwrap_or(false),
-            held: std::collections::VecDeque::new(),
-            held_bytes: 0,
-            error_since: None,
-            seek_at: Instant::now(),
             first_video: None,
             pending_seek: None,
-            codec_changed: false,
-            cur_audio: None,
             deferred_seek: None,
+            held: VecDeque::new(),
+            held_bytes: 0,
+            gen: 0,
+            error_since: None,
+            audio_codec: None,
+            replay: [Vec::new(), Vec::new()],
+            replay_at: [0, 0],
+            replay_phase: None,
+            replay_to: 0,
+            skip_audio_to: None,
         }
     }
 
-    /// Seek on the pipeline's timeline (from the feeding thread, which
-    /// keeps feeding right after: the seek completes once data arrives).
-    /// Seek is refused before the load completes: then it waits for it.
+    pub fn stats(&self) -> std::sync::Arc<SmpStats> {
+        self.stats.clone()
+    }
+
+    fn api(&mut self) -> *mut c_void {
+        self.obj.as_mut_ptr() as *mut c_void
+    }
+
+    fn loaded(&self) -> bool {
+        self.events.as_ref().map(|e| e.loaded.load(Ordering::SeqCst)).unwrap_or(false)
+    }
+
+    /// Seek on the pipeline's timeline, from the feeding thread, which keeps
+    /// feeding right after (the seek completes once data arrives). Seek is
+    /// refused before the load completes: then it waits for it.
     fn start_seek(&mut self, to: Ns, base: Ns) -> Result<(), String> {
         let ms = ((to - base).max(0) / 1_000_000).max(1);
-        self.seek_at = Instant::now();
         if self.verbose {
             eprintln!("smp: seek to {:.3} s (timeline origin {:.3} s)", to as f64 / 1e9, base as f64 / 1e9);
         }
-        if !self.events.as_ref().map(|e| e.loaded.load(Ordering::SeqCst)).unwrap_or(false) {
+        if !self.loaded() {
             self.deferred_seek = Some(ms);
             return Ok(());
         }
@@ -321,32 +362,6 @@ impl SmpSink {
         } else {
             Err(format!("Seek({}) failed", ms))
         }
-    }
-
-    pub fn stats(&self) -> std::sync::Arc<SmpStats> {
-        self.stats.clone()
-    }
-
-    fn api(&mut self) -> *mut c_void {
-        self.obj.as_mut_ptr() as *mut c_void
-    }
-
-    /// The pipeline's own playtime (units to be confirmed on the TV).
-    pub fn playtime(&mut self) -> i64 {
-        if !self.created {
-            return 0;
-        }
-        unsafe { sf_current_playtime(self.api()) }
-    }
-
-    /// The latest FRAMEREADY pts (ns), -1 before the first.
-    pub fn frame_pts(&self) -> i64 {
-        self.events.as_ref().map(|e| e.frame_pts.load(Ordering::SeqCst)).unwrap_or(-1)
-    }
-
-    /// Decoded-frame events so far (a health check).
-    pub fn frames(&self) -> u64 {
-        self.events.as_ref().map(|e| e.frames.load(Ordering::Relaxed)).unwrap_or(0)
     }
 
     fn payload(&self, info: &StreamInfo) -> String {
@@ -368,7 +383,7 @@ impl SmpSink {
                 "{{\"args\":[{{\"mediaTransportType\":\"BUFFERSTREAM\",\"option\":{{",
                 "\"appId\":\"{app}\",",
                 "\"externalStreamingInfo\":{{\"contents\":{{\"codec\":{{\"video\":\"{video}\"{audio},",
-                "\"esInfo\":{{\"pauseAtDecodeTime\":true,\"ptsToDecode\":{pts_to_decode},\"seperatedPTS\":true}},",
+                "\"esInfo\":{{\"pauseAtDecodeTime\":true,\"ptsToDecode\":0,\"seperatedPTS\":true}},",
                 "\"format\":\"RAW\",\"provider\":\"Chrome\"}},",
                 "\"streamQualityInfo\":true,\"audioSync\":true,\"streamQualityInfoCorruptedFrame\":true,",
                 "\"streamQualityInfoNonFlushable\":true,\"restartStreaming\":false,",
@@ -388,11 +403,6 @@ impl SmpSink {
             w = info.width,
             h = info.height,
             fps = info.frame_rate.ceil().max(30.0) as u32,
-            pts_to_decode = match std::env::var("SMP_PTS_TO_DECODE").as_deref() {
-                Ok("ns") => info.start,
-                Ok("ms") => info.start / 1_000_000,
-                _ => 0,
-            },
         )
     }
 
@@ -413,6 +423,161 @@ impl SmpSink {
         // The callback may still be in flight briefly; keep its data alive.
         if let Some(e) = self.events.take() {
             std::mem::forget(e);
+        }
+    }
+
+    /// Hand one unit to the pipeline (timestamps relative to `base`),
+    /// keeping its data alive.
+    fn feed_unit(&mut self, u: &Unit, base: Ns) -> Result<Feed, String> {
+        self.held_bytes += u.data.len();
+        self.held.push_back(Held { unit: u.clone(), gen: self.gen });
+        let data = &self.held.back().unwrap().unit.data;
+        let payload = format!(
+            "{{\"bufferAddr\":\"{:p}\",\"bufferSize\":{},\"pts\":{},\"esData\":{}}}",
+            data.as_ptr(),
+            data.len(),
+            (u.pts - base).max(0),
+            if u.codec.is_video() { 1 } else { 2 }
+        );
+        let c = CString::new(payload).unwrap();
+        let reply = unsafe {
+            let mut s = CxxString { ptr: std::ptr::null_mut(), len: 0, buf: [0; 16] };
+            sf_feed(&mut s, self.api(), c.as_ptr());
+            let text = String::from_utf8_lossy(std::slice::from_raw_parts(s.ptr, s.len)).into_owned();
+            if s.ptr != s.buf.as_mut_ptr() {
+                cxx_delete(s.ptr as *mut c_void);
+            }
+            text
+        };
+        if reply.contains("Ok") {
+            self.error_since = None;
+            if u.codec.is_video() { &self.stats.video } else { &self.stats.audio }.fetch_add(1, Ordering::Relaxed);
+            return Ok(Feed::Ok);
+        }
+        // Not taken: no need to keep it.
+        if let Some(h) = self.held.pop_back() {
+            self.held_bytes -= h.unit.data.len();
+        }
+        self.stats.full.fetch_add(1, Ordering::Relaxed);
+        *self.stats.last_reply.lock().unwrap() = reply.clone();
+        if reply.contains("BufferFull") {
+            self.error_since = None;
+            return Ok(Feed::Full);
+        }
+        // Errors are transient around state changes: retry for a while.
+        let since = *self.error_since.get_or_insert_with(Instant::now);
+        if since.elapsed().as_secs() >= 3 {
+            return Err(format!("feed: {}", reply));
+        }
+        Ok(Feed::Full)
+    }
+
+    /// Release data the pipeline is done with: older timelines once playing,
+    /// and everything before the last keyframe that has been shown.
+    fn release(&mut self, pos: Option<Ns>) {
+        let Some(p) = pos else { return };
+        let gen = self.gen;
+        let keep_from = self.held.iter().rposition(|h| h.gen == gen && h.unit.codec.is_video() && h.unit.key && h.unit.pts <= p - SECOND);
+        let mut i = 0;
+        let mut freed = 0;
+        self.held.retain(|h| {
+            let keep = h.gen == gen && keep_from.map(|k| i >= k).unwrap_or(true);
+            i += 1;
+            if !keep {
+                freed += h.unit.data.len();
+            }
+            keep
+        });
+        self.held_bytes -= freed;
+        while self.held_bytes > HELD_MAX {
+            match self.held.pop_front() {
+                Some(h) => self.held_bytes -= h.unit.data.len(),
+                None => break,
+            }
+        }
+    }
+
+    /// The first audio of another codec: load the pipeline again for it and
+    /// continue where that audio starts, feeding the video from the
+    /// keyframe before it (twice: to complete the load, and after the seek).
+    fn reload_for(&mut self, a: &Unit) -> Result<(), String> {
+        let to = a.pts;
+        let gen = self.gen;
+        let k = self.held.iter().rposition(|h| h.gen == gen && h.unit.codec.is_video() && h.unit.key && h.unit.pts.min(h.unit.dts) <= to);
+        let video: Vec<Unit> = match k {
+            Some(k) => self.held.iter().skip(k).filter(|h| h.gen == gen && h.unit.codec.is_video()).map(|h| h.unit.clone()).collect(),
+            None => Vec::new(),
+        };
+        let mut info = self.info.clone().ok_or("reload before open")?;
+        info.audio = crate::demux::ts::audio_format(&a.data).map(|(codec, rate, channels)| AudioInfo { codec, rate, channels });
+        info.start = to;
+        let paused = self.paused;
+        if self.verbose {
+            eprintln!("smp: reloading for {:?} at {:.3} s, {} video units from the keyframe", a.codec, to as f64 / 1e9, video.len());
+        }
+        self.open(&info)?;
+        self.paused = paused;
+        if let Some(e) = &self.events {
+            e.paused.store(paused, Ordering::SeqCst);
+        }
+        let origin = video.first().map(|u| u.pts.min(u.dts)).unwrap_or(to);
+        self.base = Some(origin);
+        self.first_video = Some(origin);
+        self.replay = [vec![a.clone()], video];
+        self.replay_at = [0, 0];
+        self.replay_phase = Some(Replay::Loading);
+        self.replay_to = to;
+        self.skip_audio_to = Some(to);
+        Ok(())
+    }
+
+    /// Feed the replay; true once it's done.
+    fn pump_replay(&mut self) -> Result<bool, String> {
+        let base = self.base.unwrap_or(0);
+        loop {
+            // Loaded: the rest of the first pass would be dropped by the seek.
+            if self.replay_phase == Some(Replay::Loading) && self.loaded() {
+                self.replay_at = [self.replay[0].len(), self.replay[1].len()];
+            }
+            if let Some(k) = (0..2).find(|&k| self.replay_at[k] < self.replay[k].len()) {
+                let u = self.replay[k][self.replay_at[k]].clone();
+                match self.feed_unit(&u, base)? {
+                    Feed::Ok => self.replay_at[k] += 1,
+                    // Video full: audio may still go in (and vice versa).
+                    Feed::Full => {
+                        let other = 1 - k;
+                        if self.replay_at[other] < self.replay[other].len() {
+                            let v = self.replay[other][self.replay_at[other]].clone();
+                            if self.feed_unit(&v, base)? == Feed::Ok {
+                                self.replay_at[other] += 1;
+                                continue;
+                            }
+                        }
+                        return Ok(false);
+                    }
+                }
+                continue;
+            }
+            match self.replay_phase {
+                Some(Replay::Loading) => {
+                    if !self.loaded() {
+                        return Ok(false);
+                    }
+                    let ms = ((self.replay_to - base).max(0) / 1_000_000).max(1);
+                    if self.verbose {
+                        eprintln!("smp: reloaded; seek to {} ms and feed {}+{} units again", ms, self.replay[0].len(), self.replay[1].len());
+                    }
+                    self.do_seek(ms)?;
+                    self.gen += 1;
+                    self.replay_at = [0, 0];
+                    self.replay_phase = Some(Replay::AfterSeek);
+                }
+                _ => {
+                    self.replay = [Vec::new(), Vec::new()];
+                    self.replay_phase = None;
+                    return Ok(true);
+                }
+            }
         }
     }
 }
@@ -462,16 +627,18 @@ impl Sink for SmpSink {
             }
             let mut task: c_long = 0;
             AcbAPI_setDisplayWindow(acb, 0, 0, 1920, 1080, true, &mut task);
-            self.start = info.start;
-            self.base = if self.mode == "rebase" { None } else { Some(0) };
         }
         self.paused = false;
-        self.seek_at = Instant::now();
+        self.gen += 1;
+        self.base = None;
         self.first_video = None;
         self.pending_seek = None;
-        self.codec_changed = false;
-        self.cur_audio = info.audio.clone();
         self.deferred_seek = None;
+        self.error_since = None;
+        self.audio_codec = info.audio.as_ref().map(|a| a.codec);
+        self.replay = [Vec::new(), Vec::new()];
+        self.replay_phase = None;
+        self.skip_audio_to = None;
         Ok(())
     }
 
@@ -480,7 +647,7 @@ impl Sink for SmpSink {
             return Err(format!("pipeline error {}", e));
         }
         if let Some(ms) = self.deferred_seek {
-            if !self.events.as_ref().map(|e| e.loaded.load(Ordering::SeqCst)).unwrap_or(false) {
+            if !self.loaded() {
                 return Ok(Feed::Full);
             }
             self.deferred_seek = None;
@@ -489,147 +656,94 @@ impl Sink for SmpSink {
             }
             self.do_seek(ms)?;
         }
+        let audio = !u.codec.is_video();
+        if audio && self.skip_audio_to.map(|s| u.pts <= s).unwrap_or(false) {
+            self.stats.skipped_audio.fetch_add(1, Ordering::Relaxed);
+            return Ok(Feed::Ok);
+        }
+        if audio && self.base.is_some() && self.audio_codec.is_some() && Some(u.codec) != self.audio_codec {
+            self.reload_for(u)?;
+        }
+        match self.replay_phase {
+            // The new pipeline loads: everything goes into the replay.
+            Some(Replay::Loading) => {
+                let bytes: usize = self.replay.iter().flatten().map(|u| u.data.len()).sum();
+                if bytes > REPLAY_MAX {
+                    return Ok(Feed::Full);
+                }
+                let k = if audio { 0 } else { 1 };
+                if self.replay[k].last().map(|l| l.pts != u.pts).unwrap_or(true) {
+                    self.replay[k].push(u.clone());
+                    self.stats.replay_queued.fetch_add(1, Ordering::Relaxed);
+                }
+                self.pump_replay()?;
+                return Ok(Feed::Ok);
+            }
+            Some(Replay::AfterSeek) => {
+                if !self.pump_replay()? {
+                    return Ok(Feed::Full);
+                }
+            }
+            None => {}
+        }
         let base = match self.base {
             Some(b) => b,
-            None if u.codec.is_video() => {
-                let b = if self.mode == "rebase" { u.dts.min(u.pts) } else { 0 };
+            None if !audio => {
+                let b = u.dts.min(u.pts);
                 self.base = Some(b);
-                self.first_video = Some(u.dts.min(u.pts));
+                self.first_video = Some(b);
                 if self.verbose {
                     eprintln!("smp: timestamps relative to {:.3} s", b as f64 / 1e9);
                 }
                 if let Some(to) = self.pending_seek.take() {
                     self.start_seek(to, b)?;
-                    // Fed after SEEKDONE.
-                    return Ok(Feed::Full);
                 }
                 b
             }
             // Audio waits for the first video unit (it sets the origin).
             None => return Ok(Feed::Full),
         };
-        if u.codec.is_video() && self.first_video.is_none() {
-            self.first_video = Some(u.pts.min(u.dts));
-        }
-        if !u.codec.is_video() && self.cur_audio.as_ref().map(|a| a.codec != u.codec).unwrap_or(false) {
-            self.codec_changed = true;
-            self.cur_audio = crate::demux::ts::audio_format(&u.data).map(|(codec, rate, channels)| crate::sink::AudioInfo { codec, rate, channels });
-        }
         // Audio from before the first frame has nothing to play with.
-        if !u.codec.is_video() && (u.pts < base || self.first_video.map(|f| u.end() <= f).unwrap_or(false)) {
+        if audio && (u.pts < base || self.first_video.map(|f| u.end() <= f).unwrap_or(false)) {
             self.stats.dropped_audio.fetch_add(1, Ordering::Relaxed);
             return Ok(Feed::Ok);
         }
-        // Keep the pipeline's video queue under ~6 MB: at its 8 MB limit it
-        // answers BufferFull and pauses itself for seconds.
         let pos = self.position();
-        if u.codec.is_video() {
-            let ahead: usize = self.held.iter().filter(|h| h.2 && pos.map(|p| h.0 > p).unwrap_or(true)).map(|h| h.1.len()).sum();
+        if !audio {
+            let gen = self.gen;
+            let ahead: usize = self.held.iter().filter(|h| h.gen == gen && h.unit.codec.is_video() && pos.map(|p| h.unit.pts > p).unwrap_or(true)).map(|h| h.unit.data.len()).sum();
             if ahead + u.data.len() > VIDEO_QUEUE_MAX && ahead > 0 {
                 return Ok(Feed::Full);
             }
         }
-        // Release what has played (with margin), and never hold > 64 MB.
-        let played = pos.map(|p| p - 5 * SECOND);
-        while let Some((t, d, _)) = self.held.front() {
-            if played.map(|p| *t < p).unwrap_or(false) || self.held_bytes > 64 << 20 {
-                self.held_bytes -= d.len();
-                self.held.pop_front();
-            } else {
-                break;
-            }
-        }
-        let data = u.data.clone();
-        let payload = format!(
-            "{{\"bufferAddr\":\"{:p}\",\"bufferSize\":{},\"pts\":{},\"esData\":{}}}",
-            data.as_ptr(),
-            u.data.len(),
-            (if self.dts_mode && u.codec.is_video() { u.dts } else { u.pts } - base).max(0),
-            if u.codec.is_video() { 1 } else { 2 }
-        );
-        let c = CString::new(payload).unwrap();
-        let reply = unsafe {
-            let mut s = CxxString { ptr: std::ptr::null_mut(), len: 0, buf: [0; 16] };
-            sf_feed(&mut s, self.api(), c.as_ptr());
-            let text = String::from_utf8_lossy(std::slice::from_raw_parts(s.ptr, s.len)).into_owned();
-            if s.ptr != s.buf.as_mut_ptr() {
-                cxx_delete(s.ptr as *mut c_void);
-            }
-            text
-        };
-        self.held_bytes += data.len();
-        self.held.push_back((u.pts, data, u.codec.is_video()));
-        if !reply.contains("Error") && !reply.contains("error") {
-            self.error_since = None;
-        }
-        if reply.contains("Ok") {
-            if u.codec.is_video() { &self.stats.video } else { &self.stats.audio }.fetch_add(1, Ordering::Relaxed);
-            Ok(Feed::Ok)
-        } else if reply.contains("BufferFull") {
-            self.stats.full.fetch_add(1, Ordering::Relaxed);
-            *self.stats.last_reply.lock().unwrap() = reply;
-            Ok(Feed::Full)
-        } else {
-            // Transient around state changes: retry for a while.
-            let since = *self.error_since.get_or_insert_with(Instant::now);
-            if since.elapsed().as_secs() >= 3 {
-                return Err(format!("feed: {}", reply));
-            }
-            *self.stats.last_reply.lock().unwrap() = reply;
-            self.stats.full.fetch_add(1, Ordering::Relaxed);
-            Ok(Feed::Full)
-        }
+        self.release(pos);
+        self.feed_unit(u, base)
     }
 
     fn position(&mut self) -> Option<Ns> {
-        if !self.created || self.pending_seek.is_some() || self.base.is_none() {
+        if !self.created || self.pending_seek.is_some() {
             return None;
         }
+        // Reloading: playback resumes there (and the engine keeps feeding
+        // from there, which the new pipeline needs to load).
+        if self.replay_phase.is_some() {
+            return Some(self.replay_to);
+        }
+        let base = self.base?;
         // getCurrentPlaytime: the media time on screen, ns ("queryPosition"
         // in the load payload); 0 until playback starts.
         let raw = unsafe { sf_current_playtime(self.api()) };
         self.stats.playtime.store(raw, Ordering::Relaxed);
-        if raw > 0 {
-            return Some(raw + self.base.unwrap_or(0));
-        }
-        let e = self.events.as_ref()?;
-        let pts = e.frame_pts.load(Ordering::SeqCst);
-        if pts < 0 {
-            return None;
-        }
-        // Between FRAMEREADY events the clock runs on (up to half a second).
-        let since = if self.paused { 0 } else { (e.frame_at.lock().unwrap().elapsed().as_nanos() as Ns).min(SECOND / 2) };
-        Some(pts + since + self.base.unwrap_or(0))
+        (raw > 0).then_some(raw + base)
     }
 
     fn seek(&mut self, to: Ns) -> Result<(), String> {
-        // Keep held data alive (the pipeline may still be reading it while it
-        // flushes) but stop counting it as queued.
-        for h in self.held.iter_mut() {
-            h.2 = false;
-        }
-        // Re-base at the keyframe the seek lands on (the next video unit fed)
-        // and seek there: the pipeline's timeline never goes negative.
-        if self.codec_changed {
-            // After an audio codec change mid-stream the pipeline breaks on
-            // the next seek or pause: load it again for the new codec.
-            let mut info = self.info.clone().ok_or("seek before open")?;
-            info.audio = self.cur_audio.clone().or(info.audio);
-            info.start = to;
-            let paused = self.paused;
-            if self.verbose {
-                eprintln!("smp: reloading for {:?} at {:.3} s", info.audio.as_ref().map(|a| a.codec), to as f64 / 1e9);
-            }
-            self.open(&info)?;
-            self.paused = paused;
-            if let Some(e) = &self.events {
-                e.paused.store(paused, Ordering::SeqCst);
-            }
-            // A fresh pipeline only loads once it has data, and a seek after
-            // that drops what was fed: start at the keyframe instead (up to
-            // a segment before `to`).
-            return Ok(());
-        }
+        // Data already fed stays alive while the pipeline flushes; the next
+        // video unit (the keyframe the seek lands on) becomes the origin.
+        self.gen += 1;
+        self.replay = [Vec::new(), Vec::new()];
+        self.replay_phase = None;
+        self.skip_audio_to = None;
         self.base = None;
         self.first_video = None;
         self.pending_seek = Some(to);
@@ -639,7 +753,6 @@ impl Sink for SmpSink {
         }
         Ok(())
     }
-
 
     fn pause(&mut self) {
         self.paused = true;
@@ -656,10 +769,6 @@ impl Sink for SmpSink {
         }
     }
 
-    fn needs_reload(&mut self) -> bool {
-        self.codec_changed
-    }
-
     fn play(&mut self) {
         self.paused = false;
         let loaded = self.events.as_ref().map(|e| {
@@ -672,9 +781,6 @@ impl Sink for SmpSink {
                 let mut task: c_long = 0;
                 AcbAPI_setState(self.acb, APPSTATE_FOREGROUND, PLAYSTATE_PLAYING, &mut task);
             }
-        }
-        if let Some(e) = &self.events {
-            *e.frame_at.lock().unwrap() = Instant::now();
         }
     }
 

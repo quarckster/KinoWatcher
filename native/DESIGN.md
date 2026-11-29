@@ -136,10 +136,12 @@ delivers it.
   the current position, then continue feeding from the new dub at the next
   frame boundary. No flush. Tested seamless. Audio is fed a shorter time
   ahead than video (target ~0.5–1 s) so the change is heard quickly.
-- **Across codecs (AAC ↔ AC3):** the same join; the pipeline re-detects the
-  codec with 0.5–1 s of silence and an unaffected picture. Accepted. Try to
-  shorten it; converting AAC to AC3 (5% of a core) stays a possible opt-in
-  later, not part of this design.
+- **Across codecs (AAC ↔ AC3):** LG's pipeline decodes only the audio
+  codec it was loaded with (other audio plays silently; tested). So the
+  pipeline is loaded again for the new codec, fed the held video from the
+  last keyframe, and seeked to where the new audio starts: about 1 s of
+  paused picture, no jump (tested). Converting AAC to AC3 (5% of a core)
+  stays a possible opt-in later.
 
 ## Lifecycle
 
