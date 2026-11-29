@@ -538,7 +538,7 @@ button {
 }
 
 .version {
-  padding: 20px 56px 0;
+  padding: 12px 56px 24px;
   font-size: 20px;
   color: var(--text-3);
   word-break: break-all;

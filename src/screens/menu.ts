@@ -53,7 +53,9 @@ export function openMenu(actions: MenuActions): void {
   const settings = entry("settings", t("nav_settings"), () => openSettings(actions.logout));
   const logout = btn(t("sign_out"), () => confirmDialog(t("unlink_confirm"), t("sign_out"), actions.logout), "nav-item minor");
 
-  const list = h("div.track.nav-list", { "data-scroll": "v", "data-line": "320" }, items, h("div.nav-sep"), settings, logout);
+  // The version ends the list, so it scrolls with it instead of covering a row.
+  const version = h("div.version", { text: "KinoWatcher " + APP_VERSION });
+  const list = h("div.track.nav-list", { "data-scroll": "v", "data-line": "320" }, items, h("div.nav-sep"), settings, logout, version);
   const el = h(
     "div.layer.menu-layer",
     { onclick: (e: Event) => e.target === el && closeLayer(layer) },
@@ -62,7 +64,6 @@ export function openMenu(actions: MenuActions): void {
       null,
       brand(),
       h("div.nav-viewport", null, list),
-      h("div.version", { text: "KinoWatcher " + APP_VERSION }),
     ),
   );
   const currentItem = items.filter((i) => i.classList.contains("current"))[0];
