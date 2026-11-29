@@ -1,6 +1,0 @@
-[package]
-name = "luna-probe"
-version = "0.1.0"
-edition = "2021"
-description = "Probe a native Luna service written in Rust (webOS 4): register, answer calls, report its rights"
-publish = false

@@ -1,8 +1,0 @@
-[package]
-name = "ndl-probe"
-version = "0.1.0"
-edition = "2021"
-description = "Probe LG's NDL DirectMedia (webOS 4, API v1) from Rust: can it decode kino.watch streams?"
-publish = false
-
-[dependencies]

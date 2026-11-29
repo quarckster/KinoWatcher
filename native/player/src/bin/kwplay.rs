@@ -10,7 +10,7 @@
 //! installed binary as root with APPID=com.kinowatcher.kwplay.
 
 #[cfg(target_arch = "arm")]
-#[path = "../../../ndl-probe/src/compat.rs"]
+#[path = "../compat.rs"]
 mod compat;
 
 use std::time::{Duration, Instant};

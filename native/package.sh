@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build a native crate and wrap it in a native-app IPK:
-#   ./package.sh ndl-probe  ->  target/<app id>_<version>_arm.ipk
+#   ./package.sh player  ->  target/<app id>_<version>_arm.ipk
 # The crate's webos/appinfo.json gives the app id, version and binary name.
 # Install it like the web app (luna appInstallService/dev/install).
 set -eu

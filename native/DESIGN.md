@@ -180,13 +180,14 @@ native/
   player/          the player crate
     src/hls.rs  fetch.rs  abr.rs  demux/  engine.rs  sink.rs   (step 1)
     src/smp.rs  luna.rs                                       (steps 2–3)
-    src/bin/kwplay.rs   command-line player (mock decoder for now)
+    src/aac.rs  demux/nal.rs                                  (step 5)
+    src/bin/player-service.rs   the Luna service
+    src/bin/kwplay.rs           command-line player (mock or LG's pipeline)
   abr-sim/         trace-driven simulator (runs on the PC)
-  ndl-probe/  smp-probe/  luna-probe/    experiments, kept as reference
 ```
 
-`player/src/demux` grew out of the probes' `mp4.rs` and `ts.rs`; the
-probes keep their own copies.
+`player/src/demux` grew out of the early probes' `mp4.rs` and `ts.rs`
+(see README.md, "Early experiments").
 
 ## Steps
 

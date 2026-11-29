@@ -22,7 +22,7 @@
 //! /tmp/kwplayer.rate (Mbps) caps all downloads, to try the ABR.
 
 #[cfg(target_arch = "arm")]
-#[path = "../../../ndl-probe/src/compat.rs"]
+#[path = "../compat.rs"]
 mod compat;
 
 #[cfg(target_arch = "arm")]

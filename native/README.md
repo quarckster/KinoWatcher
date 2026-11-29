@@ -1,15 +1,17 @@
-# Native experiments (Rust)
+# Native player (Rust)
 
-Rust code for the TV itself, separate from the web app. Two probes for a
-possible native player on webOS 4:
+Rust code for the TV itself, separate from the web app (design:
+`DESIGN.md`):
 
-- `ndl-probe`: LG's NDL DirectMedia (the low-level decoder API moonlight-tv
-  uses). Result: H.264 only here, no HEVC.
-- `smp-probe`: LG's Starfish media pipeline in BUFFERSTREAM mode, the path the
-  browser's MSE (and so hls.js) uses, via `libplayerAPIs` + `libAcbAPI`.
+- `player`: KinoWatcher's native HLS player, run by the web app as the Luna
+  service `com.kinowatcher.app.player` (`npm run package` builds it into the
+  app's IPK), plus `kwplay`, a command-line player for development.
+- `abr-sim`: a trace-driven simulator comparing the ABR with hls.js's.
 
-`./package.sh <crate>` builds a crate and wraps it in a native-app IPK
-(`target/<app id>_<version>_arm.ipk`); install it like the web app.
+`./package.sh player` wraps `kwplay` (and the service, as
+`com.kinowatcher.kwplay.service`) in a test IPK
+(`target/<app id>_<version>_arm.ipk`, from `player/webos/`); install it like
+the web app.
 
 ## Toolchain
 
@@ -19,135 +21,77 @@ possible native player on webOS 4:
 - Linker and sysroot: the webOS homebrew SDK (openlgtv/buildroot-nc4,
   `arm-webos-linux-gnueabi_sdk-buildroot-x86_64.tar.gz`), unpacked in
   `../toolchain/` (gitignored) and relocated once with its `relocate-sdk.sh`.
-  It includes the NDL headers (`usr/include/libndl-media`).
-- `.cargo/config.toml` points cargo (and the `cc` crate, for C++ shims) at the
-  SDK compilers, so `cargo build --release` in this directory cross-compiles.
+- `.cargo/config.toml` points cargo at the SDK compilers, so
+  `cargo build --release` in this directory cross-compiles.
 - The SDK's glibc is 2.12 (the TV has 2.24). Rust's std needs `getauxval`
-  (glibc 2.16+), so `ndl-probe/src/compat.rs` defines it.
+  (glibc 2.16+), so `player/src/compat.rs` defines it.
 
-## ndl-probe
+## Early experiments (2026-11-28)
 
-NDL registers on the Luna bus, so it only works for a process the app manager
-knows: a copy run from `/tmp` fails (`LSRegisterPubPriv FAILED`). Launched as
-an app it gets its parameters as argv[1] JSON and logs to `/tmp/ndl-probe.log`:
+Three probes settled the design before the player was written; their code
+was removed once the player covered it (it is in the git history).
 
-    luna-send -n 1 luna://com.webos.applicationManager/launch \
-      '{"id":"com.kinowatcher.ndlprobe","params":{"mode":"open"}}'
+**NDL DirectMedia** (the low-level decoder API moonlight-tv uses):
 
-But the app runs in LG's jail, and on this SoC (k5lp) the jail lacks
-`/dev/rtkmem`: video opens, while any audio open segfaults in `libkadaptor`
-(ss4s treats this as a broken jail and disables NDL). Running the installed
-binary as root outside the jail works:
+- NDL registers on the Luna bus, so it only works for a process the app
+  manager knows. Inside LG's app jail this SoC (k5lp) lacks `/dev/rtkmem`:
+  video opens, any audio open segfaults in `libkadaptor`. Outside the jail
+  (as root) init, video open (1080p, 4K) and audio open (PCM, AAC 2/6 ch,
+  AC3 6 ch) succeed.
+- NDL v1 only documents H.264, and fed 30 s of real 1080p HEVC Main10 it
+  accepted every frame but decoded none (the AAC 5.1 audio played). So NDL
+  on this TV doesn't decode HEVC: not an option for kino.watch.
 
-    APPID=com.kinowatcher.ndlprobe \
-      /media/developer/apps/usr/palm/applications/com.kinowatcher.ndlprobe/ndl-probe av:aac2:1
-
-Modes: `play:…` (see below), `open` (video at 1080p/4K with source types 1–4, then audio),
-`audio:<pcm|aac2|aac6|ac3>[:<no-delay mode>]`, `av:…` (video first, then audio).
-
-Findings so far (webOS TV Lite 4.10.2, k5lp):
-
-- Init, video open (1080p and 4K) and audio open (PCM, AAC 2/6 ch, AC3 6 ch) all
-  succeed outside the jail.
-- NDL v1 only documents H.264 video; ss4s (moonlight-tv's media layer) only
-  offers H.264 on webOS 4. The open call accepts any source value.
-- `play:<dir>[:<source>[:<delay s>]]` feeds real HLS4 segments (fMP4 or TS
-  video, TS/ADTS audio) in real time. With 30 s of 1080p HEVC Main10 (source 1
-  and 2): every frame accepted, 0 frame callbacks, no picture; the AAC 5.1
-  audio played. So NDL on this TV doesn't decode HEVC. (The probe has no window
-  of its own, so a visible picture also needs a foreground surface.)
-
-## smp-probe
-
-Loads a `BUFFERSTREAM` pipeline through LG's C++ `StarfishMediaAPIs`
-(`libplayerAPIs.so`, wrapped for Rust by `shim/starfish_c.cpp`) and registers
-it with ACB (`libAcbAPI.so`: decoder grant, display window, HDR type), as
-ss4s's `smp-webos4` module does. Then it feeds the same segment directories as
-`ndl-probe play:` (frames as Annex B / ADTS with PTS in ns) and counts
-`FRAMEREADY` events, one per decoded frame.
-
-    APPID=com.kinowatcher.smpprobe \
-      /media/developer/apps/usr/palm/applications/com.kinowatcher.smpprobe/smp-probe \
-      play:/tmp/kwseg:<delay s>:<audio 0|1>:<hdr 0|1>
-
-`SMP_CXX11_ABI=0|1` (build time) must match the TV's `libplayerAPIs.so`
-(`nm -D` shows `_ZN17StarfishMediaAPIs4FeedB5cxx11EPKc` for the new ABI).
-
-Findings (webOS TV Lite 4.10.2, k5lp, 2026-11-28):
+**Starfish media pipeline** (`BUFFERSTREAM`, the path the browser's MSE and
+so hls.js use; `libplayerAPIs` + `libAcbAPI`, as ss4s's `smp-webos4`):
 
 - `libplayerAPIs` here uses the C++11 string ABI (`FeedB5cxx11`); no
   `setHdrInfo`. The pipeline runs **in our process** (GStreamer with
   `omxh265dec` + `dvovideosink`).
-- ACB only keeps the pipeline of the **foreground app**: as
-  `com.kinowatcher.smpprobe` (no window) it decoded 2 frames and ACB reported
-  "ACB(pipeline) was destroyed". Playing on behalf of the web app
-  (`SMP_APP_ID=com.kinowatcher.app`, web app in front) works.
-- 1080p HEVC Main10 HDR10 + AAC 5.1, and + AC3 5.1: played 31 s to
-  ENDOFSTREAM, 0 errors, 0 dropped, ~747/750 frames rendered (event 0x2f
-  carries rendered frames per interval). The pipeline reports
-  `"hdrType":"HDR10"` from the stream itself. Probe process: ~19% CPU,
-  21 MB RSS.
-- For comparison, the browser (Chromium 53) MSE accepts HEVC Main10 up to 4K,
-  AAC, AC3 and E-AC3, so hls.js reaches the same decoders. The built-in
-  `<video>` HLS player stalls on kino.watch's HLS4 master (16 audio + 47
-  subtitle renditions; even 16 audio renditions alone stall at t=0) but plays
-  a trimmed master with one audio rendition (served as `file:///tmp/…`;
-  `data:` URLs are rejected). `video.audioTracks` is populated and
-  `luna://com.webos.media/selectTrack` (public) answers for `video.mediaId`.
+- ACB only keeps the pipeline of the **foreground app**; playing on behalf
+  of the web app (its app id, the web app in front) works.
+- 1080p HEVC Main10 HDR10 with AAC 5.1 or AC3 5.1 played to the end, 0
+  errors, 0 dropped; the pipeline reports `"hdrType":"HDR10"` from the
+  stream itself. ~19% of one core.
+- The browser (Chromium 53) MSE accepts HEVC Main10 up to 4K, AAC, AC3 and
+  E-AC3, so hls.js reaches the same decoders. The built-in `<video>` HLS
+  player stalls on kino.watch's HLS4 master (16 audio + 47 subtitle
+  renditions) but plays a trimmed one; `video.audioTracks` is populated and
+  `luna://com.webos.media/selectTrack` answers for `video.mediaId`.
 
-Watched and listened tests (same TV, sound to a soundbar over ARC, the web
-app in front with a transparent page, 2026-11-28):
+Watched and listened (sound to a soundbar over ARC, the web app in front
+with a transparent page):
 
-- **Picture under the web app**: with `html`/`body` backgrounds set to
-  `transparent` (no `appinfo.json` change) the pipeline's video shows through
-  and the page's own elements draw over it. AC3 5.1 is audible.
-- **Same-codec audio join** (`SMP_AUDIO2`, AAC 5.1 dub ↔ AAC 5.1 original
-  every 3 s, frames swapped at a frame boundary, no flush): seamless, also
-  with audio fed 3 s ahead. A studio intro is a bad clip for this: it has
-  its own silences.
+- **Picture under the web app**: with `html`/`body` backgrounds
+  `transparent` the pipeline's video shows through and the page draws over
+  it. AC3 5.1 is audible.
+- **Same-codec audio join** (AAC 5.1 dub ↔ AAC 5.1 original, frames swapped
+  at a frame boundary, no flush): seamless.
 - **Codec change mid-stream** (AAC ↔ AC3 in a pipeline loaded for AAC): the
   pipeline keeps playing and picks the new codec up, but with 0.5–1 s of
   silence at every change.
-- **Quality switch** (`SMP_VIDEO_DIRS`, one variant per 10 s segment,
-  parameter sets before each segment's first frame, `adaptiveStreaming` max
-  size = the largest variant): 1080p → 480p → 720p and 1080p → 4K → 720p are
-  seamless; `VIDEO_INFO` reports each new size. 4K HEVC Main10 HDR plays
-  smoothly; the probe stays at ~19% of one core, 37 MB RSS with the whole
-  clip in memory.
-- **Seek** (`SMP_SEEK=6:20`, `Seek("<ms>")` then feeding from the next
-  keyframe): returns in ~70 ms, `SEEKDONE` follows, the jump is instant and
-  in sync, with a short gap in the sound.
+- **Quality switch** (parameter sets before each segment's first frame,
+  `adaptiveStreaming` max size = the largest variant): 1080p ↔ 480p ↔ 720p ↔
+  4K are seamless; `VIDEO_INFO` reports each new size.
+- **Seek**: returns in ~70 ms, `SEEKDONE` follows, the jump is in sync.
 - **Home button**: the launcher overlays the app, the page gets
-  `visibilitychange` (hidden, then visible) and the pipeline keeps playing.
+  `visibilitychange` and the pipeline keeps playing.
 
-Audio conversion cost with the TV's own FFmpeg 3.3 (`libavcodec.so.57`, a
-full build), 5.1 at 48 kHz, as a share of one core at real-time speed:
-decode AAC 1.4%, decode AC3 2.2%, AAC → AC3 448 kbps 4.9%, AC3 → E-AC3
-7.1%, AC3 → AAC 83%. So a pipeline that has to carry both codecs should be
-loaded for AC3, with AAC tracks converted.
+Audio conversion cost with the TV's own FFmpeg 3.3, 5.1 at 48 kHz, as a
+share of one core at real-time speed: decode AAC 1.4%, decode AC3 2.2%,
+AAC → AC3 448 kbps 4.9%, AC3 → E-AC3 7.1%, AC3 → AAC 83%.
 
-## luna-probe
-
-A native Luna service in Rust: `com.kinowatcher.lunaprobe.service` answers
-`/status` with its uid, whether `/dev/rtkmem` is reachable and who called.
-`package.sh` adds the service to the IPK when the crate has
-`webos/services.json` (`"engine": "native"`, `"executable"`).
-
-    ./package.sh luna-probe
-    luna-send -n 1 luna://com.kinowatcher.lunaprobe.service/status '{}'
-
-Findings (same TV, 2026-11-28):
+**A native Luna service** (`webos/services.json` with `"engine": "native"`):
 
 - The installer generates the service and role files under
   `/var/luna-service2-dev` and starts the binary on the first call, inside
-  the jail: uid 5291, no `/dev/rtkmem`.
-- After Homebrew Channel's
-  `elevate-service com.kinowatcher.lunaprobe.service` (it rewrites `Exec` to
-  the bare binary and widens the role) the service runs as root outside the
-  jail, with `/dev/rtkmem` reachable. Not checked yet: whether a reinstall
-  regenerates the files, so that elevation has to be repeated.
-- The web app can call it with `PalmServiceBridge`, also from another
-  package; the service sees the caller's app id (`com.kinowatcher.app`).
+  the jail (no `/dev/rtkmem`).
+- After Homebrew Channel's `elevate-service <service>` (it rewrites `Exec`
+  to the bare binary and widens the role) it runs as root outside the jail,
+  with `/dev/rtkmem` reachable. A reinstall resets this (see player-service
+  below).
+- The web app can call it with `PalmServiceBridge`; the service sees the
+  caller's app id.
 
 ## player (step 1 of DESIGN.md)
 

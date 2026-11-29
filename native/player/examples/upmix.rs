@@ -2,7 +2,7 @@
 //! for checking against a decoder.
 
 #[cfg(target_arch = "arm")]
-#[path = "../../ndl-probe/src/compat.rs"]
+#[path = "../src/compat.rs"]
 mod compat;
 
 fn main() {
