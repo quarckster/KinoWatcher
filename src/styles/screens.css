@@ -610,7 +610,7 @@
 
 .ep-row:focus {
   background: var(--accent);
-  color: var(--on-accent-row);
+  color: var(--on-accent);
 }
 
 .ep-num {
@@ -655,7 +655,7 @@
 }
 
 .ep-row:focus .ep-progress .bar {
-  background: var(--on-accent-row);
+  background: var(--on-accent);
 }
 
 .ep-right {

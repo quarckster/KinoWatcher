@@ -14,7 +14,7 @@ import "./styles/player.css";
 import { log } from "./log";
 import { onLangChange, t, tn } from "./i18n";
 import { openSettings } from "./screens/settings";
-import { applyAccent, applySubtitleStyle, startScreenSetting } from "./settings";
+import { applySubtitleStyle, startScreenSetting } from "./settings";
 import { openBookmarks, openHistory, openWatching } from "./screens/library";
 import { AuthExpired, clearTokens, hasTokens, isTokenExpired, refreshToken } from "./api/auth";
 import { api, clearCache, notifyDevice, setAuthExpiredHandler } from "./api/client";
@@ -78,7 +78,6 @@ async function afterLogin(): Promise<void> {
 
 async function start(): Promise<void> {
   initRouter();
-  applyAccent();
   applySubtitleStyle();
   initMenu(menu);
   // The language is changed from Settings: rebuild the screens in the new

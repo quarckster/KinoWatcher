@@ -10,8 +10,8 @@ import { SECTIONS } from "./sections";
 import { nativeHlsSupported } from "../player/player";
 import { serviceKnown } from "../player/service";
 import {
-  ACCENTS, CONTROLS_TIMEOUTS, ENGINES, PLAYER_TOGGLES, QUALITIES, STREAM_TYPES, SUB_BACKGROUNDS, SUB_COLORS, SUB_SIZES,
-  START_SCREENS, accentSetting, applyAccent, startScreenSetting, applySubtitleStyle, engineSetting, hiddenSections, qualitySetting, setSectionHidden, setSetting,
+  CONTROLS_TIMEOUTS, ENGINES, PLAYER_TOGGLES, QUALITIES, STREAM_TYPES, SUB_BACKGROUNDS, SUB_COLORS, SUB_SIZES,
+  START_SCREENS, startScreenSetting, applySubtitleStyle, engineSetting, hiddenSections, qualitySetting, setSectionHidden, setSetting,
   streamTypeSetting, subBackground, subColor, subSize, toggleOn,
 } from "../settings";
 import { confirmDialog, pickOption, promptDialog } from "../ui/components";
@@ -95,7 +95,6 @@ function settingsScreen(onLogout: () => void): Screen {
   // ---- interface ----
   const iface: HTMLElement[] = [
     choiceRow(t("set_start_screen"), t("set_start_screen"), START_SCREENS, startScreenSetting, (v) => setSetting("start_screen", v)),
-    choiceRow(t("set_accent"), t("set_accent"), ACCENTS, accentSetting, (v) => (setSetting("accent_color", v), applyAccent())),
     toggleRow(t("set_hide_anime"), t("set_hide_anime_sub"), toggleOn("hide_anime"), (_r, on) => {
       setSetting("hide_anime", on);
       clearCache();
