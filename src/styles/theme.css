@@ -1,5 +1,4 @@
-/* Theme and shared components, from the kino.watch Android TV app
-   (docs/reference/android-app.md §5). 1 Android dp ≈ 2 CSS px at 1920×1080.
+/* Theme and shared components.
    Chromium 53: no CSS grid, no flex `gap`, no aspect-ratio, no :focus-visible. */
 
 :root {

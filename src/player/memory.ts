@@ -1,4 +1,4 @@
-// Remembered audio/subtitle choice per item (Android app: movie_tracks_<id>),
+// Remembered audio/subtitle choice per item,
 // so a choice carries across all episodes of a serial.
 
 import { load, save } from "../storage";

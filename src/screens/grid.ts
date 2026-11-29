@@ -1,8 +1,7 @@
 // A titled screen with optional tab chips and a paged grid of cards: the
 // catalogue sections, Я смотрю, History and Bookmarks all use it.
-// Like the Android app's RootActivity: focus starts on the first card, the
-// next page loads as focus nears the end, and Back deep in the grid jumps to
-// the top first.
+// Focus starts on the first card, the next page loads as focus nears the
+// end, and Back deep in the grid jumps to the top first.
 
 import { clear, h, remove } from "../dom";
 import { log } from "../log";
@@ -225,7 +224,7 @@ export function gridScreen<T>(o: GridOptions<T>): GridScreen {
       if (o.onCardKey && active && grid.contains(active) && (active as any)._item !== undefined) {
         if (o.onCardKey(a, { item: (active as any)._item, card: active, remove: () => removeCard(active), reload: restart })) return true;
       }
-      // Back from deep in the grid: jump to the top first (Android RootActivity).
+      // Back from deep in the grid: jump to the top first.
       if (a === "back" && active && grid.contains(active) && cards.indexOf(active) >= o.columns) {
         setWindow(0);
         focus(cards[0]);

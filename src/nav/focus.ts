@@ -3,7 +3,7 @@
 // - Targets: elements with class "focusable" inside the current scope.
 // - Groups: an element with [data-group] remembers its last focused child.
 //   Entering the group from outside returns to that child (rows keep their
-//   position, like Android TV's Leanback rows).
+//   position).
 // - Scrolling: an element with [data-scroll="h"|"v"] is a "track" inside an
 //   overflow:hidden viewport (its parent). Focus moves the track with a CSS
 //   transform so the focused element stays visible.
@@ -101,7 +101,7 @@ function scrollTrack(track: HTMLElement, el: HTMLElement, horizontal: boolean): 
     else if (off.x + el.offsetWidth - cur > vw - pad) target = off.x + el.offsetWidth - vw + pad;
     target = Math.max(0, Math.min(max, target));
   } else {
-    // Vertical: keep the focused element's top at a fixed line (Leanback-like),
+    // Vertical: keep the focused element's top at a fixed line,
     // unless that would scroll past either end.
     const vh = viewport.clientHeight;
     const max = Math.max(0, track.scrollHeight - vh);
@@ -184,9 +184,9 @@ export function move(dir: Dir): boolean {
     const oy = o.top + o.height / 2;
     let primary: number;
     let ortho: number;
-    // Left/right only move within the same line (vertical overlap), like
-    // Leanback rows: no diagonal jumps into the next row. Failing to move
-    // left is what opens the side menu.
+    // Left/right only move within the same line (vertical overlap): no
+    // diagonal jumps into the next row. Failing to move left is what opens
+    // the side menu.
     const vOverlap = Math.min(o.bottom, r.bottom) - Math.max(o.top, r.top);
     switch (dir) {
       // The target must also start beyond our centre: a wide element that

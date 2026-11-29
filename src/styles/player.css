@@ -1,4 +1,4 @@
-/* Player overlay (Android activity_player / exo_playback_control_view). */
+/* Player overlay. */
 
 .player {
   background: #000000;
@@ -250,7 +250,7 @@
   to { transform: rotate(360deg); }
 }
 
-/* Playback statistics (Settings), like the Android app's statistics panel. */
+/* Playback statistics (Settings). */
 .p-stats {
   position: absolute;
   top: 120px;

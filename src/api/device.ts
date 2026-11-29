@@ -1,7 +1,7 @@
 // This TV's server-side settings on kino.watch (GET device/info,
-// POST device/{id}/settings), as in the Android app's Settings → "Сервер",
-// "4K", "HEVC" (docs/reference/api.md §7). They decide which CDN location
-// and which renditions the API puts into stream links. The server applies
+// POST device/{id}/settings): CDN location, 4K, HEVC (docs/reference/api.md
+// §7). They decide which CDN location and which renditions the API puts into
+// stream links. The server applies
 // changes "within a minute".
 
 import { log } from "../log";
@@ -65,9 +65,8 @@ export function selectedId(s: DeviceSettings, list: string): number | null {
 }
 
 /**
- * Save with every field's current value (the Android app sends all of them
- * as a form; a JSON body would need a CORS preflight). Like the Android app,
- * always ask for HLS4 playlists.
+ * Save with every field's current value, as a form (a JSON body would need
+ * a CORS preflight). Always ask for HLS4 playlists.
  */
 export async function saveDeviceSettings(s: DeviceSettings): Promise<void> {
   const form: Params = {};
@@ -83,7 +82,7 @@ export async function saveDeviceSettings(s: DeviceSettings): Promise<void> {
 }
 
 /**
- * Rename this TV in the account. Like the Android app, by sending
+ * Rename this TV in the account, by sending
  * device/notify with the new title; it is remembered so the notify sent on
  * every launch keeps it.
  */

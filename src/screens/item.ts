@@ -1,4 +1,4 @@
-// Item details, TV layout (Android InfoActivity / activity_title_details_tv):
+// Item details, TV layout:
 // full-bleed backdrop with scrims, info panel, action row, "Похожие" row.
 
 import { clear, fmtDuration, fmtTime, h } from "../dom";
@@ -129,7 +129,7 @@ export function itemScreen(id: number): Screen {
 
     const actions: HTMLElement[] = [watchBtn];
     if (serial) actions.push(pill(t("seasons_episodes"), () => openEpisodes(item, playlist), "list"));
-    // Android app: random episode, then the rest of the series shuffled.
+    // Random episode, then the rest of the series shuffled.
     if (serial && playlist.length > 1 && toggleOn("random_episode_button")) actions.push(iconButton("shuffle", t("random_episode"), playRandom));
     else if (playlist.length > 1) actions.push(pill(t("parts"), () => openEpisodes(item, playlist), "list"));
     if (item.trailer && item.trailer.url) actions.push(pill(t("trailer"), () => startTrailer(item, item.trailer.url), "movie"));

@@ -259,7 +259,7 @@ export const ru: Dict = {
   removed_from: "Убрано из «{f}»",
   items_n: { one: "{n} запись", few: "{n} записи", many: "{n} записей" },
 
-  // more settings (from the Android app)
+  // more settings
   set_ok_pause: "OK ставит на паузу",
   set_ok_pause_sub: "когда панель скрыта; иначе OK показывает её",
   set_skip_button: "Кнопки «Пропустить заставку» и «Следующая серия»",
@@ -291,7 +291,7 @@ export const ru: Dict = {
   set_start_screen: "Стартовый экран",
   set_accent: "Цвет акцента",
   accent_green: "Зелёный (kino.watch)",
-  accent_yellow: "Жёлтый (Android-приложение)",
+  accent_yellow: "Жёлтый",
   accent_gray: "Серый",
   accent_blue: "Синий",
   set_hide_anime: "Скрывать аниме",

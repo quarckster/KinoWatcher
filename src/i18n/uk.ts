@@ -259,7 +259,7 @@ export const uk: Dict = {
   removed_from: "Прибрано з «{f}»",
   items_n: { one: "{n} запис", few: "{n} записи", many: "{n} записів" },
 
-  // more settings (from the Android app)
+  // more settings
   set_ok_pause: "OK ставить на паузу",
   set_ok_pause_sub: "коли панель прихована; інакше OK показує її",
   set_skip_button: "Кнопки «Пропустити заставку» і «Наступна серія»",
@@ -291,7 +291,7 @@ export const uk: Dict = {
   set_start_screen: "Стартовий екран",
   set_accent: "Колір акценту",
   accent_green: "Зелений (kino.watch)",
-  accent_yellow: "Жовтий (Android-застосунок)",
+  accent_yellow: "Жовтий",
   accent_gray: "Сірий",
   accent_blue: "Синій",
   set_hide_anime: "Приховувати аніме",

@@ -1,6 +1,6 @@
-// Settings, modelled on the Android app's (docs/reference/android-app.md §4.5):
-// player settings stored on this TV, and this TV's server-side settings on
-// kino.watch (CDN location, 4K / HEVC / HDR), plus the device itself.
+// Settings: player settings stored on this TV, and this TV's server-side
+// settings on kino.watch (CDN location, 4K / HEVC / HDR), plus the device
+// itself.
 
 import { btn, clear, h } from "../dom";
 import { log } from "../log";
@@ -32,7 +32,7 @@ function languageRow(): HTMLElement {
   return choiceRow<Lang>(t("set_language"), t("set_language"), LANGUAGES, getLang, (v) => setLang(v));
 }
 
-/** Speed test panel: tests each CDN location in turn (Android app: SpeedtestActivity). */
+/** Speed test panel: tests each CDN location in turn. */
 function openSpeedTest(): void {
   let layer: Layer;
   let cancelled = false;
@@ -85,7 +85,7 @@ function settingsScreen(onLogout: () => void): Screen {
   ];
   PLAYER_TOGGLES.forEach((tg) => player.push(toggleRow(tg.label, tg.sub || "", toggleOn(tg.key), (_r, on) => setSetting(tg.key, on))));
 
-  // ---- subtitles (Android app's subtitle look) ----
+  // ---- subtitles ----
   const subtitles: HTMLElement[] = [
     choiceRow(t("set_sub_size"), t("set_sub_size"), SUB_SIZES, subSize, (v) => (setSetting("sub_size", v), applySubtitleStyle())),
     choiceRow(t("set_sub_color"), t("set_sub_color"), SUB_COLORS, subColor, (v) => (setSetting("sub_color", v), applySubtitleStyle())),

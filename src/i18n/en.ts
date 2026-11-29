@@ -271,7 +271,7 @@ export const en = {
   removed_from: "Removed from “{f}”",
   items_n: { one: "{n} title", other: "{n} titles" },
 
-  // more settings (from the Android app)
+  // more settings
   set_ok_pause: "OK pauses playback",
   set_ok_pause_sub: "when the controls are hidden; otherwise OK shows them",
   set_skip_button: "“Skip intro” and “Next episode” buttons",
@@ -303,7 +303,7 @@ export const en = {
   set_start_screen: "Start screen",
   set_accent: "Accent colour",
   accent_green: "Green (kino.watch)",
-  accent_yellow: "Yellow (Android app)",
+  accent_yellow: "Yellow",
   accent_gray: "Grey",
   accent_blue: "Blue",
   set_hide_anime: "Hide anime",

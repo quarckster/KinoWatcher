@@ -1,7 +1,7 @@
-// Cast & crew row on the item page (Android app: Cast row with portraits;
-// a name opens a search by actor / director). Photos are served by the
-// kino.watch media host under the MD5 of the person's name (Android app,
-// KP WebApp); people without a photo get their initials.
+// Cast & crew row on the item page (portraits; a name opens a search by
+// actor / director). Photos are served by the kino.watch media host under
+// the MD5 of the person's name (as in the KP WebApp); people without a photo
+// get their initials.
 
 import md5 from "blueimp-md5";
 import { h } from "../dom";
@@ -46,7 +46,7 @@ function personCard(name: string, role: "actor" | "director"): HTMLElement {
   );
 }
 
-/** Titles with this actor / director, newest first (Android app: sort=year-). */
+/** Titles with this actor / director, newest first. */
 function openPerson(name: string, role: "actor" | "director"): void {
   const params = role === "director" ? { director: name, sort: "year-" } : { actor: name, sort: "year-" };
   push(

@@ -46,7 +46,7 @@ export interface Episode {
 
 export type ListResult = { items: any[]; page: number; pages: number };
 
-const LIST_CACHE_MS = 10 * 60 * 1000; // Android app: list pages cached 10 min
+const LIST_CACHE_MS = 10 * 60 * 1000; // list pages are cached 10 min
 
 // ---- item helpers -----------------------------------------------------------
 
@@ -84,7 +84,7 @@ export async function getItem(id: number | string): Promise<any> {
   return (await api.get("items/" + id, { nolinks: 0 })).item;
 }
 
-/** Settings → "Hide anime" (Android app: anime): drop genre 25 from lists. */
+/** Settings → "Hide anime": drop genre 25 from lists. */
 export function visibleItems(items: any[]): any[] {
   if (!toggleOn("hide_anime")) return items;
   return items.filter((it) => !(it.genres || []).some((g: any) => Number(g.id) === ANIME_GENRE));
@@ -129,7 +129,7 @@ export async function toggleWatchlist(id: number): Promise<boolean> {
   return !!(await api.get("watching/togglewatchlist", { id })).watching;
 }
 
-/** Backdrop image URL via the api2 proxy (Android app). Empty when unknown. */
+/** Backdrop image URL via the api2 proxy. Empty when unknown. */
 export async function backdropUrl(item: any): Promise<string> {
   if (!item.imdb) return "";
   try {
@@ -221,7 +221,7 @@ export function qualities(ep: Episode): string[] {
 }
 
 /**
- * The Android app's choice (model/O.G): "best" = highest quality_id, else the
+ * "best" = highest quality_id, else the
  * named quality, else best; hls4 falls back to hls. The URL is used as
  * returned (no `loc=` rewriting: the CDN location is a device setting).
  */

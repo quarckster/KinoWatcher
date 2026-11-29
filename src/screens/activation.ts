@@ -1,4 +1,4 @@
-// Device activation: big code + QR code (Android app ActivateActivity).
+// Device activation: big code + QR code.
 
 import qrcode from "qrcode-generator";
 import { btn, h, two } from "../dom";

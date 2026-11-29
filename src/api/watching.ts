@@ -1,5 +1,5 @@
 // Resume points and watched flags. Policy (docs/reference/api.md §8):
-// report on pause / start / stop / error like the Android app, skip reports
+// report on pause / start / stop / error, skip reports
 // within MARKTIME_MIN_DELTA_S of the last one, plus a periodic report while
 // playing (driven by the player). Finished = reached the end, or stopped past
 // WATCHED_PERCENT.

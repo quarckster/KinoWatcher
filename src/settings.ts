@@ -1,6 +1,5 @@
-// Settings stored on this TV (localStorage), modelled on the Android app's
-// player preferences (docs/reference/android-app.md §4.5). Keys are the ones
-// the player already used, so earlier choices carry over.
+// Settings stored on this TV (localStorage). Keys are the ones the player
+// already used, so earlier choices carry over.
 
 import { DEFAULT_QUALITY, DEFAULT_STREAM_TYPE, type StreamType } from "./config";
 import { load, save } from "./storage";
@@ -68,8 +67,6 @@ export const PLAYER_TOGGLES: Toggle[] = [
   { key: "ac3_default", get label() { return t("set_ac3"); }, get sub() { return t("set_ac3_sub"); }, def: false },
   { key: "seamless_dubs", get label() { return t("set_seamless_dubs"); }, get sub() { return t("set_seamless_dubs_sub"); }, def: true },
   { key: "remaining_time", get label() { return t("set_remaining"); }, get sub() { return t("set_remaining_sub"); }, def: false },
-  // From the Android app's player settings (stop_on_click, skip_intro_button,
-  // random_episode_button, statistic_always).
   { key: "stop_on_click", get label() { return t("set_ok_pause"); }, get sub() { return t("set_ok_pause_sub"); }, def: false },
   { key: "skip_intro_button", get label() { return t("set_skip_button"); }, get sub() { return t("set_skip_button_sub"); }, def: true },
   { key: "random_episode_button", get label() { return t("set_random_button"); }, get sub() { return t("set_random_button_sub"); }, def: true },
@@ -88,7 +85,7 @@ export function toggleOn(key: string): boolean {
 
 // ---- player controls ----
 
-/** Android app: controls_timeout_s, 2–20 s or never (0). */
+/** Controls timeout: 2–20 s or never (0). */
 export const CONTROLS_TIMEOUTS: Choice<string>[] = ["2", "3", "4", "5", "7", "10", "15", "20", "0"].map((v) => ({
   value: v,
   get label() {
@@ -103,7 +100,7 @@ export function controlsTimeoutMs(): number {
   return s * 1000;
 }
 
-// ---- subtitle appearance (Android app's subtitle look editor) ----
+// ---- subtitle appearance ----
 
 export const SUB_SIZES: Choice<string>[] = [
   { value: "38", get label() { return t("sub_size_s"); } },
@@ -150,7 +147,7 @@ export function applySubtitleStyle(): void {
 
 // ---- interface ----
 
-/** Accent colours: the site's green (default) and the Android app's options. */
+/** Accent colours: the site's green (default) and others. */
 export const ACCENTS: (Choice<string> & { accent: string; on: string })[] = [
   { value: "green", accent: "#2ac07f", on: "#0d1a14", get label() { return t("accent_green"); } },
   { value: "yellow", accent: "#ffc800", on: "#111111", get label() { return t("accent_yellow"); } },
@@ -160,7 +157,7 @@ export const ACCENTS: (Choice<string> & { accent: string; on: string })[] = [
 
 export const accentSetting = () => choice("accent_color", ACCENTS, "green");
 
-/** Screen opened at launch, on top of Home (Android app: start_activity). */
+/** Screen opened at launch, on top of Home. */
 export const START_SCREENS: Choice<string>[] = [
   { value: "home", get label() { return t("nav_home"); } },
   { value: "watching", get label() { return t("nav_watching"); } },
@@ -178,7 +175,7 @@ export function applyAccent(): void {
   root.setProperty("--on-accent-row", a.on);
 }
 
-/** Sections hidden from the menu and the home screen (Android app: menu_items). */
+/** Sections hidden from the menu and the home screen. */
 export function hiddenSections(): string[] {
   try {
     const v = JSON.parse(load("hidden_sections") || "[]");
@@ -194,7 +191,7 @@ export function setSectionHidden(id: string, hidden: boolean): void {
   save("hidden_sections", JSON.stringify(list));
 }
 
-/** Android app: "anime" — hide genre 25 from lists. */
+/** Settings → "Hide anime" hides this genre from lists. */
 export const ANIME_GENRE = 25;
 
 export function setSetting(key: string, value: string | boolean): void {

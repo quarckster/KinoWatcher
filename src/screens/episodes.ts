@@ -1,7 +1,7 @@
-// Seasons and episodes, TV layout (Android EpisodeActivity / activity_episode_tv):
+// Seasons and episodes, TV layout:
 // season chips + episode list on the left, preview and tracks on the right.
-// Yellow key toggles "watched" on the focused episode (the Android app uses
-// a long-press / MENU context menu; the LG remote has no MENU key).
+// Yellow key toggles "watched" on the focused episode (the LG remote has no
+// MENU key for a context menu).
 
 import { clear, fmtDuration, h } from "../dom";
 import { langAbbr, t, tn } from "../i18n";
@@ -158,7 +158,7 @@ function episodesScreen(item: any, playlist: Episode[]): Screen {
         toggleWatched(active);
         return true;
       }
-      // Wrap around at the ends of the list (Android non-compact mode).
+      // Wrap around at the ends of the list.
       if ((a === "up" || a === "down") && active && active.classList.contains("ep-row")) {
         const rows = list.children;
         if (a === "down" && active === rows[rows.length - 1] && rows.length > 1) return focus(rows[0] as HTMLElement), true;

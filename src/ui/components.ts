@@ -1,4 +1,4 @@
-// Shared building blocks styled after the Android TV app (docs/reference/android-app.md §5).
+// Shared building blocks.
 
 import { appendChildren, btn, clear, h } from "../dom";
 import { bestQualityLabel, posterUrl, splitTitle } from "../api/items";

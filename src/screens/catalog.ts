@@ -1,5 +1,4 @@
-// Collections ("Подборки") and TV channels, like the Android app's
-// CollectionsActivity and TVActivity, on the shared grid.
+// Collections ("Подборки") and TV channels, on the shared grid.
 
 import { h } from "../dom";
 import { t } from "../i18n";
@@ -26,7 +25,7 @@ export function openCollections(): void {
   push(
     gridScreen<Collection>({
       title: t("nav_collections"),
-      // Android app: sorted by updated, watchers, views or created.
+      // Sorted by updated, watchers, views or created.
       tabs: [sortTab("tab_updated", "updated-"), sortTab("tab_popular", "watchers-"), sortTab("tab_views", "views-"), sortTab("tab_new", "created-")],
       columns: 4,
       cls: "collections",
@@ -51,7 +50,7 @@ function openCollection(c: Collection): void {
 
 // ---- TV ----
 
-/** When each channel was last opened, to list recent ones first (Android app). */
+/** When each channel was last opened, to list recent ones first. */
 function watchedAt(): { [id: string]: number } {
   try {
     return JSON.parse(load("tv_watched") || "{}") || {};

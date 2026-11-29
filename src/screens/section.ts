@@ -1,4 +1,4 @@
-// Catalogue section: tab chips + paged poster grid (Android RootActivity).
+// Catalogue section: tab chips + paged poster grid.
 
 import { posterCard } from "../ui/components";
 import type { Screen } from "../ui/router";

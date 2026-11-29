@@ -1,5 +1,5 @@
 // OAuth2 device flow. All grants are POSTs with every parameter in the query
-// string and an empty body, as in the docs, the Android app and the KP WebApp
+// string and an empty body, as in the docs and the KP WebApp
 // (no body + no custom headers = a CORS-simple request).
 
 import { CLIENT_ID, CLIENT_SECRET } from "../config";
@@ -53,7 +53,7 @@ export function clearTokens(): void {
 function storeTokens(resp: any): void {
   save("refresh_token", resp.refresh_token);
   save("access_token", resp.access_token);
-  // Android app: expiry = now + expires_in - 60 s.
+  // Expiry a minute early, so a token never expires mid-request.
   save("access_token_expire", String(Math.floor(Date.now() / 1000) + Number(resp.expires_in) - 60));
 }
 
@@ -168,8 +168,8 @@ export async function pollDeviceToken(dc: DeviceCodeWithHost, isCancelled: () =>
 let refreshing: Promise<void> | null = null;
 
 /**
- * Refresh the access token. The docs (and Kodi) use /oauth2/token, the
- * Android app /oauth2/device; try the former and fall back to the latter
+ * Refresh the access token. The docs (and Kodi) use /oauth2/token, but
+ * /oauth2/device works too; try the former and fall back to the latter
  * unless the server says the refresh token itself is dead.
  * Throws AuthExpired (and clears tokens) when re-activation is needed.
  */

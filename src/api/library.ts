@@ -8,7 +8,7 @@ import { api } from "./client";
 /** Followed series ("Буду смотреть" / watchlist), with total/watched/new. */
 export async function watchingSerials(): Promise<any[]> {
   const items: any[] = (await api.get("watching/serials", { subscribed: 1 })).items || [];
-  // New episodes first, like the Android app's ISee screen.
+  // New episodes first.
   return items.sort((a, b) => (Number(b.new) || 0) - (Number(a.new) || 0));
 }
 

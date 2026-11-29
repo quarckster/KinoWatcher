@@ -24,8 +24,8 @@ export const DEVICE_INFO = {
   software: "webOS 4.5 / KinoWatcher " + APP_VERSION,
 };
 
-// Per-host request timeout before failing over to the next mirror. The
-// Android app uses 5 s, but measured from the TV the API sometimes takes
+// Per-host request timeout before failing over to the next mirror. Measured
+// from the TV, the API sometimes takes
 // 4–12 s to answer (the mirrors are the same backend, so failing over early
 // only adds load).
 export const API_TIMEOUT_MS = 20000;
@@ -34,20 +34,20 @@ export const API_TIMEOUT_MS = 20000;
 
 export type StreamType = "hls4" | "hls2" | "hls" | "http";
 // hls4 = one adaptive master playlist with all qualities, audio tracks and
-// subtitles (the Android app's recommended default).
+// subtitles (kino.watch's recommended default).
 export const DEFAULT_STREAM_TYPE: StreamType = "hls4";
-// "best" = the file with the highest quality_id, like the Android app.
+// "best" = the file with the highest quality_id.
 export const DEFAULT_QUALITY = "best";
 
-// Resume points: like the Android app, report on pause / start / stop /
-// error and skip reports within 5 s of the last one sent. Unlike it, also
-// report every minute while playing, because people switch TVs off mid-film.
+// Resume points: report on pause / start / stop / error and skip reports
+// within 5 s of the last one sent. Also report every minute while playing,
+// because people switch TVs off mid-film.
 export const MARKTIME_INTERVAL_MS = 60_000;
 export const MARKTIME_MIN_DELTA_S = 5;
 // On stop, treat the video as watched past this share of its duration
 // (Kodi default; covers people who stop during the credits).
 export const WATCHED_PERCENT = 90;
 
-// Player UI, from the Android TV app (PlayerActivity).
+// Player UI.
 export const SEEK_STEP_S = 10;
 export const SEEK_COMMIT_MS = 600;

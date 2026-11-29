@@ -1,5 +1,4 @@
-// Catalogue sections and their tabs, from the Android app's section matrix
-// (docs/reference/android-app.md §1.5, s5/a.java).
+// Catalogue sections and their tabs.
 
 import { listItems, listShortcut, type ListResult } from "../api/items";
 import type { Params } from "../api/http";

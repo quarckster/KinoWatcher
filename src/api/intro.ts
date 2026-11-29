@@ -1,6 +1,6 @@
-// Intro / outro timings, fetched through the API's api2 proxy to IntroDB like
-// the Android app does (a5/n.java). Only for serial episodes of items with an
-// IMDb id. Results are kept in localStorage for 7 days (misses for 1 day).
+// Intro / outro timings, fetched through the API's api2 proxy to IntroDB.
+// Only for serial episodes of items with an IMDb id. Results are kept in
+// localStorage for 7 days (misses for 1 day).
 
 import { log } from "../log";
 import { load, save } from "../storage";

@@ -1,4 +1,4 @@
-// Side menu (the Android app's drawer): opened with LEFT at the left edge or
+// Side menu: opened with LEFT at the left edge or
 // the ☰ button; RIGHT or Back closes it.
 
 import { btn, h } from "../dom";
@@ -40,14 +40,14 @@ export function openMenu(actions: MenuActions): void {
     entry("home", t("nav_home"), actions.home),
     entry("search", t("nav_search"), openSearch),
     entry("filter", t("nav_filter"), () => openFilter()),
-    // The user's lists, as at the top of the Android app's drawer.
+    // The user's lists.
     entry("watching", t("nav_watching"), openWatching),
     entry("history", t("nav_history"), openHistory),
     entry("bookmarks", t("nav_bookmarks"), openBookmarks),
   ];
   const hidden = hiddenSections(); // Settings → Sections
   SECTIONS.filter((s) => hidden.indexOf(s.id) === -1).forEach((s) => items.push(entry(s.id, s.title, () => actions.section(s.id))));
-  // Android app drawer, group 3: collections and TV.
+  // Collections and TV.
   items.push(entry("collections", t("nav_collections"), openCollections), entry("tv", t("nav_tv"), openTv));
   const settings = entry("settings", t("nav_settings"), () => openSettings(actions.logout));
   const logout = btn(t("sign_out"), () => confirmDialog(t("unlink_confirm"), t("sign_out"), actions.logout), "nav-item minor");

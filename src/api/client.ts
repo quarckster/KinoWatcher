@@ -92,7 +92,7 @@ export const api = {
   get: (endpoint: string, params?: Params, opts?: CallOptions) => call("GET", "v1/" + endpoint, params, opts),
   /** POST /v1/<endpoint> with a form body. */
   post: (endpoint: string, params?: Params) => call("POST", "v1/" + endpoint, params),
-  /** GET /api2/<path>: the extra proxy API the Android app uses (backdrops, IntroDB, search v1.1). */
+  /** GET /api2/<path>: the extra proxy API (backdrops, IntroDB, search v1.1). */
   extra: (path: string, params?: Params, opts?: CallOptions) => call("GET", "api2/" + path, params, opts),
 };
 

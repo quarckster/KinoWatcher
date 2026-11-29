@@ -1,6 +1,5 @@
-// Filter, modelled on the Android app's FilterActivity: type, genres,
-// countries, years, minimum ratings, series status, 4K and sort order, then
-// a results grid. The last filter is remembered.
+// Filter: type, genres, countries, years, minimum ratings, series status, 4K
+// and sort order, then a results grid. The last filter is remembered.
 
 import { h } from "../dom";
 import { log } from "../log";

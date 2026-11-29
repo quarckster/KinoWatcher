@@ -1,4 +1,4 @@
-// Short on-screen messages (bottom-left), like Android toasts.
+// Short on-screen messages (bottom-left).
 
 import { h, remove } from "../dom";
 

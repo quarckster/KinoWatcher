@@ -1,6 +1,6 @@
-// The user's lists, as in the Android app's ISee, History and Bookmarks
-// screens, on the shared grid (screens/grid.ts). The yellow key acts on the
-// focused card (the LG remote has no MENU key for a context menu).
+// The user's lists (Я смотрю, History and Bookmarks), on the shared grid
+// (screens/grid.ts). The yellow key acts on the focused card (the LG remote
+// has no MENU key for a context menu).
 
 import { h, two } from "../dom";
 import { log } from "../log";
@@ -51,7 +51,7 @@ export function openWatching(): void {
       onCardKey: (a, c) => {
         if (a !== "yellow") return false;
         if (c.item.total !== undefined) {
-          // Series: stop following it (Android app: unsubscribe).
+          // Series: stop following it.
           unfollow(c.item.id)
             .then((on) => {
               if (on) return;

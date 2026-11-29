@@ -1,5 +1,4 @@
-// Player screen, modelled on the Android TV app's PlayerActivity
-// (docs/reference/android-app.md §3.7):
+// Player screen:
 // - controls hidden: LEFT/RIGHT seek ±10 s, OK/UP/DOWN show the controls,
 //   Back exits; OK activates the Skip/Next button when it's shown
 // - controls visible: normal focus; on the seek bar LEFT/RIGHT seek in steps
@@ -446,7 +445,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       else if (inOutro) showSkip("outro");
       else hideSkip();
     }
-    // HLS streams don't always reach "ended" (Android app: end = duration - 1 s).
+    // HLS streams don't always reach "ended" (end = duration - 1 s).
     if (!ended && !player.media.paused && d > 0 && isFinite(player.media.duration) && t >= player.media.duration - 1) onEnded();
   };
   const tickTimer = window.setInterval(tick, 500);
@@ -460,7 +459,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   updateClock();
   const clockTimer = window.setInterval(updateClock, 15000);
 
-  // Settings → "Playback statistics" (Android app: statistic_always).
+  // Settings → "Playback statistics".
   const showStats = toggleOn("statistic_always");
   const updateStats = () => {
     const st = player.stats();
@@ -647,7 +646,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       if (a === "enter") {
         if (skipKind) onSkip();
         else if (toggleOn("stop_on_click")) {
-          // Settings → "OK pauses playback" (Android app: stop_on_click).
+          // Settings → "OK pauses playback".
           player.togglePlay();
           flash(player.media.paused ? i18n.t("paused") : "▶");
         } else showControls(playBtn);

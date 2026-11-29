@@ -1,6 +1,6 @@
-// API mirror failover, modelled on the Android app (S4/j.java): try the
-// current host, move on after a network error / timeout, HTTP >= 500, or an
-// HTTP 403 that isn't JSON (a block page); remember the host that worked.
+// API mirror failover: try the current host, move on after a network error /
+// timeout, HTTP >= 500, or an HTTP 403 that isn't JSON (a block page);
+// remember the host that worked.
 
 import { API_HOSTS } from "../config";
 import { log } from "../log";
