@@ -81,7 +81,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { video_lead: 3.0, audio_lead: 1.0, start_lead: 10.0, start_audio_lead: 2.0, max_buffer_secs: 600.0, max_buffer_bytes: 64 << 20, max_height: 2160, abr: AbrKind::Mpc }
+        Config { video_lead: 3.0, audio_lead: 0.5, start_lead: 10.0, start_audio_lead: 2.0, max_buffer_secs: 600.0, max_buffer_bytes: 64 << 20, max_height: 2160, abr: AbrKind::Mpc }
     }
 }
 
