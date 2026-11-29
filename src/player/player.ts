@@ -2,7 +2,7 @@
 // (MSE), or KinoWatcher's own native player service (native/DESIGN.md),
 // whose video plays under the page. Exposes one API for audio tracks,
 // subtitle tracks, quality levels and media events whichever engine is in
-// use. Unknowns on the TV are logged (see README).
+// use. Unknowns on the TV are logged.
 
 import Hls from "hls.js";
 import { log } from "../log";

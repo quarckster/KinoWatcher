@@ -1,4 +1,4 @@
-// The app's version, from git (see README, "Versions").
+// The app's version, from git (see docs/development.md, "Versions").
 //
 // A release is a tag vX.Y.Z; a build exactly there, without uncommitted
 // changes, is X.Y.Z. Any other build is a pre-release of the next minor

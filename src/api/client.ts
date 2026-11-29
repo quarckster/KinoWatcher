@@ -1,7 +1,7 @@
 // kino.watch REST client. The access token always goes in the query string
 // (POSTs too): the API ignores an access_token form field, and an
 // Authorization header would trigger a CORS preflight that the API's
-// `Allow-Headers: *` doesn't satisfy (see README "CORS notes").
+// `Allow-Headers: *` doesn't satisfy (see docs/development.md, "CORS").
 
 import { API_TIMEOUT_MS, DEVICE_INFO } from "../config";
 import { load, save } from "../storage";
