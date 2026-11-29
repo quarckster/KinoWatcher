@@ -4,7 +4,7 @@ Combined from three sources plus testing on the TV. Where they disagree, every v
 
 | Tag | Source |
 |---|---|
-| **[docs]** | <https://kinoapi.com/> ("API 1.3"; last changelog entry 2020-11-02, so possibly stale) |
+| **[docs]** | The published API documentation ("API 1.3"; last changelog entry 2020-11-02, so possibly stale) |
 | **[pwa]** | "KP WebApp" (kpapp.link) jQuery PWA, static analysis |
 | **[kodi]** | kodi.kino.pub add-on, which the spike was ported from |
 
