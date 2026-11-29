@@ -5,7 +5,7 @@
 export const APP_VERSION: string = __APP_VERSION__;
 
 // API hosts, tried in order; the last one that worked is remembered
-// (api/hosts.ts). Order as the kino.pub backend recommends for clients
+// (api/hosts.ts). Order as the kino.watch backend recommends for clients
 // outside Russia (developers' chat, 2026-06-12): the canonical
 // api.srvkp.com, then api.srvkp.net, then the Russian-whitelist mirror
 // api.boramoraboom.ru. (api.service-kp.com from the docs is the same
@@ -13,10 +13,9 @@ export const APP_VERSION: string = __APP_VERSION__;
 export const API_HOSTS = ["https://api.srvkp.com", "https://api.srvkp.net", "https://api.boramoraboom.ru"];
 
 // API client credentials, given at build time (.env.local; see
-// .env.example), not kept in the sources. kino.watch issues them per client
-// (support@kino.pub).
-export const CLIENT_ID: string = import.meta.env.VITE_KINOPUB_CLIENT_ID || "";
-export const CLIENT_SECRET: string = import.meta.env.VITE_KINOPUB_CLIENT_SECRET || "";
+// .env.example), not kept in the sources. kino.watch issues them per client.
+export const CLIENT_ID: string = import.meta.env.VITE_KINOWATCH_CLIENT_ID || "";
+export const CLIENT_SECRET: string = import.meta.env.VITE_KINOWATCH_CLIENT_SECRET || "";
 
 export const DEVICE_INFO = {
   title: "LG 43UM7100PLB (KinoWatcher)",

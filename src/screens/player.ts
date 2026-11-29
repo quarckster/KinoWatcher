@@ -283,7 +283,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     applyMemory();
     renderPills();
   };
-  // Recovery, per the kino.pub developers' chat: stream links are signed and
+  // Recovery, per the kino.watch developers: stream links are signed and
   // expire after 24 h (a 403 means "fetch the item again", never "retry the
   // same URL"), and some titles / ISPs fail with hls4 but play with hls2.
   let recoveryStep = 0;

@@ -4,7 +4,7 @@ An unofficial [kino.watch](https://kino.watch) app for LG webOS TVs, made for
 the TV remote.
 
 KinoWatcher is an independent project. It is not affiliated with, endorsed by
-or supported by kino.watch / kino.pub or LG Electronics; their names are used
+or supported by kino.watch or LG Electronics; their names are used
 only to say what the app works with. It plays only what your own kino.watch
 subscription gives you access to.
 

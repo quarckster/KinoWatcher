@@ -6,16 +6,15 @@ node_modules/
 dist/
 out/
 
-# Downloaded third-party apps and pages used only as references
+# Downloaded third-party apps and saved web pages used only as references
 *.apk
 *.ipk
-KP WebApp.html
-KP WebApp_files/
+/*.html
+!/index.html
+/*_files/
 
 # Local Claude Code settings
 .claude/settings.local.json
-Кинопаб.html
-Кинопаб_files/
 
 # webOS cross toolchain (openlgtv/buildroot-nc4) and native build output
 toolchain/

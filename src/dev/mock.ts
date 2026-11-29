@@ -116,7 +116,7 @@ function q0(q: URLSearchParams): string {
 function route(path: string, q: URLSearchParams): any {
   const ok = { status: 200 };
   if (path === "oauth2/device" || path === "oauth2/token") {
-    return { access_token: "mock", refresh_token: "mock", expires_in: 3600, code: "c", user_code: "ABCDE", verification_uri: "https://kino.pub/device", interval: 5, expires_in_code: 300 };
+    return { access_token: "mock", refresh_token: "mock", expires_in: 3600, code: "c", user_code: "ABCDE", verification_uri: "https://kino.watch/device", interval: 5, expires_in_code: 300 };
   }
   if (path === "v1/user") return { status: 200, user: { username: "demo", subscription: { active: true, days: 43.6 }, profile: { name: "demo", avatar: poster(7, 200, 200) } } };
   if (path === "v1/device/info") {

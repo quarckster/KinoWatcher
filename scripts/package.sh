@@ -11,7 +11,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 # The API client credentials come from .env.local (see .env.example).
-if [ -z "${VITE_KINOPUB_CLIENT_ID:-}" ] && ! grep -qs '^VITE_KINOPUB_CLIENT_ID=.' .env.local .env.production.local; then
+if [ -z "${VITE_KINOWATCH_CLIENT_ID:-}" ] && ! grep -qs '^VITE_KINOWATCH_CLIENT_ID=.' .env.local .env.production.local; then
   echo "package: no API client credentials: copy .env.example to .env.local and fill it in" >&2
   exit 1
 fi
