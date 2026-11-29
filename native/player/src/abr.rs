@@ -164,11 +164,15 @@ pub struct MpcParams {
     pub reserve_cost: f64,
     /// Minimum buffer before replacing queued segments, seconds.
     pub replace_min_buffer: f64,
+    /// Keep the last level while its next segment would arrive with this
+    /// many seconds of buffer to spare: a plan's cheap first segment only
+    /// buys buffer that isn't needed yet, at the cost of a visible dip.
+    pub hold_floor: f64,
 }
 
 impl Default for MpcParams {
     fn default() -> Self {
-        MpcParams { horizon: 5, stall: 4.0, startup: 0.5, switch: 0.5, reserve: 60.0, reserve_cost: 0.15, replace_min_buffer: 40.0 }
+        MpcParams { horizon: 5, stall: 4.0, startup: 0.5, switch: 0.5, reserve: 60.0, reserve_cost: 0.15, replace_min_buffer: 40.0, hold_floor: 40.0 }
     }
 }
 
@@ -330,7 +334,16 @@ impl Abr for Mpc {
     }
 
     fn choose(&mut self, ctx: &Ctx) -> usize {
-        self.plan(ctx, ctx.buffer, ctx.last, ctx.starting)
+        let l = self.plan(ctx, ctx.buffer, ctx.last, ctx.starting);
+        match ctx.last {
+            // Keep the current level while it would still arrive with
+            // `hold_floor` seconds to spare.
+            Some(last) if l < last && last <= ctx.max_level.min(ctx.levels.len() - 1) => match self.est.robust() {
+                Some(rate) if ctx.buffer - self.fetch_time(ctx, rate, last, *ctx.next.first().unwrap_or(&10.0)) >= self.params.hold_floor => last,
+                _ => l,
+            },
+            _ => l,
+        }
     }
 
     fn abandon(&mut self, ctx: &Ctx, f: &InFlight) -> Option<usize> {
@@ -559,6 +572,23 @@ mod tests {
         // 4 Mbps can't sustain 4K (~8 Mbps real), but 5 minutes of buffer can.
         assert_eq!(abr.choose(&ctx(&levels, &next, 300.0, Some(3))), 3);
         assert!(abr.choose(&ctx(&levels, &next, 8.0, Some(2))) <= 2);
+    }
+
+    #[test]
+    fn mpc_rides_out_a_dip_on_a_full_buffer() {
+        let levels = kino_levels();
+        let next = [10.4; 5];
+        let dip = |params: MpcParams, buffer: f64| {
+            let mut abr = Mpc::new(params, None);
+            warm(&mut abr, &levels, 12e6, 3, 5);
+            warm(&mut abr, &levels, 3.5e6, 3, 1);
+            abr.choose(&ctx(&levels, &next, buffer, Some(3)))
+        };
+        // The plan alone would dip for a segment; 90 s buffered can take it.
+        assert!(dip(MpcParams { hold_floor: f64::INFINITY, ..MpcParams::default() }, 90.0) < 3);
+        assert_eq!(dip(MpcParams::default(), 90.0), 3);
+        // Short of buffer it still steps down.
+        assert!(dip(MpcParams::default(), 55.0) < 3);
     }
 
     #[test]

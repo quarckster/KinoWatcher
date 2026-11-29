@@ -463,6 +463,7 @@ fn parse_params(spec: &str) -> MpcParams {
             "reserve" => p.reserve = v,
             "reserve_cost" => p.reserve_cost = v,
             "replace_min_buffer" => p.replace_min_buffer = v,
+            "hold_floor" => p.hold_floor = v,
             _ => panic!("unknown parameter {}", k),
         }
     }
