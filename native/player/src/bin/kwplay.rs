@@ -3,6 +3,11 @@
 //!
 //!   kwplay <master URL> [--audio N] [--start S] [--quality auto|max:H|H]
 //!          [--hlsjs] [--speed X] [--for S] [--at T:seek=S|audio=N|quality=Q|pause|play]...
+//!          [--sink mock|smp] [--app-id ID] [-v]
+//!
+//! `--sink smp` (on the TV) plays through LG's pipeline for `--app-id`
+//! (default com.kinowatcher.app, which must be in the foreground); run the
+//! installed binary as root with APPID=com.kinowatcher.kwplay.
 
 #[cfg(target_arch = "arm")]
 #[path = "../../../ndl-probe/src/compat.rs"]
@@ -38,6 +43,11 @@ fn command(s: &str) -> Command {
 fn main() {
     #[cfg(target_arch = "arm")]
     let _ = compat::getauxval(16);
+    #[cfg(target_arch = "arm")]
+    if std::env::args().nth(1).as_deref() == Some("--abi-check") {
+        println!("{:?}", player::smp::abi_check());
+        return;
+    }
     let mut args = std::env::args().skip(1);
     let url = args.next().unwrap_or_else(|| {
         eprintln!("usage: kwplay <master URL> [--audio N] [--start S] [--quality auto|max:H|H] [--hlsjs] [--speed X] [--for S] [--at T:CMD]...");
@@ -48,6 +58,9 @@ fn main() {
     let mut speed = 1.0;
     let mut run_for = f64::INFINITY;
     let mut at: Vec<(f64, Command)> = Vec::new();
+    let mut sink_kind = String::from("mock");
+    let mut app_id = String::from("com.kinowatcher.app");
+    let mut verbose = false;
     while let Some(a) = args.next() {
         let mut v = || args.next().expect("value");
         match a.as_str() {
@@ -58,6 +71,9 @@ fn main() {
             "--hlsjs" => cfg.abr = AbrKind::HlsJs,
             "--speed" => speed = v().parse().unwrap(),
             "--for" => run_for = v().parse().unwrap(),
+            "--sink" => sink_kind = v(),
+            "--app-id" => app_id = v(),
+            "-v" => verbose = true,
             "--at" => {
                 let s = v();
                 let (t, c) = s.split_once(':').expect("T:CMD");
@@ -68,7 +84,13 @@ fn main() {
     }
     at.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
     let sink = MockSink::new(speed);
-    let player = Player::start(&url, opts, cfg, Box::new(sink.clone()));
+    let player = match sink_kind.as_str() {
+        "mock" => Player::start(&url, opts, cfg, Box::new(sink.clone())),
+        #[cfg(target_arch = "arm")]
+        "smp" => Player::start(&url, opts, cfg, Box::new(player::smp::SmpSink::new(&app_id, verbose))),
+        other => panic!("unknown sink {} (mock{})", other, if cfg!(target_arch = "arm") { ", smp" } else { "" }),
+    };
+    let _ = (&app_id, verbose);
     let start = Instant::now();
     let mut next_print = 0.0;
     let mut first = true;

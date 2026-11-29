@@ -9,5 +9,7 @@ pub mod fetch;
 pub mod hls;
 pub mod media;
 pub mod sink;
+#[cfg(target_arch = "arm")]
+pub mod smp;
 #[cfg(test)]
 mod testing;

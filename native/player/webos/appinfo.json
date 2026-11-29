@@ -1,0 +1,10 @@
+{
+  "id": "com.kinowatcher.kwplay",
+  "version": "0.1.0",
+  "vendor": "kinowatcher",
+  "type": "native",
+  "main": "kwplay",
+  "title": "KW player test",
+  "icon": "icon.png",
+  "nativeLifeCycleInterfaceVersion": 2
+}
