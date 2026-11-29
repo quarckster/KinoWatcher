@@ -152,7 +152,7 @@ mod service {
                     sv = service();
                 }
                 eprintln!("service: load {} at {:.1} s", url.split('?').next().unwrap_or(""), opts.start);
-                sv.player = Some(Player::start(url, opts, Config::default(), Box::new(SmpSink::new(&app, std::env::var_os("KW_VERBOSE").is_some()))));
+                sv.player = Some(Player::start(url, opts, config(), Box::new(SmpSink::new(&app, std::env::var_os("KW_VERBOSE").is_some()))));
                 sv.loaded_at = Instant::now();
                 sv.unsubscribed_since = None;
                 ok()
@@ -270,6 +270,27 @@ mod service {
             return 0;
         }
         1
+    }
+
+    /// The engine's settings; in debug mode /tmp/kwplayer.cfg may override
+    /// the feed leads ("audio_lead=0.5" lines), for tuning on the TV.
+    fn config() -> Config {
+        let mut c = Config::default();
+        if std::path::Path::new("/tmp/kwplayer.debug").exists() {
+            for line in std::fs::read_to_string("/tmp/kwplayer.cfg").unwrap_or_default().lines() {
+                let Some((k, v)) = line.split_once('=') else { continue };
+                let Ok(v) = v.trim().parse::<f64>() else { continue };
+                match k.trim() {
+                    "video_lead" => c.video_lead = v,
+                    "audio_lead" => c.audio_lead = v,
+                    "start_lead" => c.start_lead = v,
+                    "start_audio_lead" => c.start_audio_lead = v,
+                    _ => continue,
+                }
+                eprintln!("service: {} = {}", k.trim(), v);
+            }
+        }
+        c
     }
 
     pub fn main() {
