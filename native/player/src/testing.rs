@@ -104,7 +104,9 @@ fn files() -> HashMap<String, Vec<u8>> {
     }
     f.insert("/master.m3u8".into(), master.into_bytes());
     for t in 0..3 {
-        let d = if t == 2 { AC3_FRAMES as f64 * 0.032 } else { AAC_FRAMES as f64 * 1024.0 / 48_000.0 };
+        // AAC: rounded like kino.watch's playlists (2.000 for 2.0053 s), so
+        // a segment's audio starts a little after its playlist time.
+        let d = if t == 2 { AC3_FRAMES as f64 * 0.032 } else { 2.0 };
         let mut pl = String::from("#EXTM3U\n#EXT-X-TARGETDURATION:3\n#EXT-X-VERSION:3\n");
         for k in 0..SEGMENTS {
             pl += &format!("#EXTINF:{:.5},\ns{}.ts\n", d, k);

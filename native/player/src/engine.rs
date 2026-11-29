@@ -619,6 +619,8 @@ struct Loader {
     quality: Quality,
     next_video: usize,
     next_audio: usize,
+    /// Set by a start or seek: the first audio fetched must cover it.
+    audio_from: Option<f64>,
     last_level: Option<usize>,
     gen: u64,
     opened: bool,
@@ -657,6 +659,7 @@ impl Loader {
             quality,
             next_video: 0,
             next_audio: 0,
+            audio_from: None,
             last_level: None,
             gen: 0,
             opened: false,
@@ -879,6 +882,7 @@ impl Loader {
     fn position_at(&mut self, t: f64) {
         self.next_video = self.timeline().segment_at(t);
         self.next_audio = self.audio_list().map(|m| m.segment_at(t)).unwrap_or(0);
+        self.audio_from = Some(t);
     }
 
     fn handle_commands(&mut self) -> Result<Flow, FetchError> {
@@ -1164,7 +1168,22 @@ impl Loader {
 
     fn fetch_audio(&mut self) -> Result<(), FetchError> {
         let seq = self.next_audio;
-        let Some(units) = self.fetch_audio_segment(self.audio, seq)? else { return Ok(()) };
+        let Some(mut units) = self.fetch_audio_segment(self.audio, seq)? else { return Ok(()) };
+        // kino.watch's playlist times are rounded: a segment's frames can
+        // start up to ~0.1 s after its playlist time. Where that leaves a
+        // hole at the position, take the previous segment's last frames.
+        if let Some(from) = self.audio_from.take().map(from_secs) {
+            if seq > 0 && units.first().map(|u| u.pts > from).unwrap_or(false) {
+                let Some(prev) = self.fetch_audio_segment(self.audio, seq - 1)? else {
+                    self.audio_from = Some(secs(from));
+                    return Ok(());
+                };
+                let start = units[0].pts;
+                let mut head: Vec<Unit> = prev.into_iter().filter(|u| u.end() > from && u.pts < start).collect();
+                head.append(&mut units);
+                units = head;
+            }
+        }
         self.next_audio = seq + 1;
         let n = self.audio_list().map(|m| m.segments.len()).unwrap_or(0);
         self.push(false, Seg::new(seq, None, units), n);
@@ -1187,7 +1206,9 @@ impl Loader {
             i.fed_audio_end.unwrap_or(i.anchor)
         };
         let n = self.audio_lists[&track].segments.len();
-        let mut seq = self.audio_lists[&track].segment_at(secs(join));
+        // Near a segment start, the previous segment may hold the joining
+        // frame (playlist times are rounded; see fetch_audio).
+        let mut seq = self.audio_lists[&track].segment_at((secs(join) - 0.5).max(0.0));
         loop {
             let Some(units) = self.fetch_audio_segment(track, seq)? else { return Ok(()) };
             let mut i = self.sh.lock();
@@ -1348,6 +1369,25 @@ mod tests {
         assert_eq!(r.seeks, 1);
         assert_eq!(r.first_video.len(), 2);
         assert_eq!(r.first_video[1], (8 * SECOND, true));
+    }
+
+    #[test]
+    fn audio_covers_a_start_or_seek_on_a_segment_boundary() {
+        // Audio segment 3 is at 6.000 s in the playlist; its frames start
+        // at 6.016 s: audio has to come from segment 2 too.
+        let srv = server();
+        let (p, sink) = start(&srv, Options { start: 6.0, ..Options::default() }, 2.0);
+        wait(&p, "playing", 10.0, |s| s.state == State::Playing && s.position > 6.5);
+        p.command(Command::Seek(8.0));
+        wait(&p, "the seek", 10.0, |s| s.state == State::Playing && s.position > 8.5);
+        p.stop();
+        let r = sink.report();
+        clean(&r);
+        assert_eq!(r.first_audio.len(), 2, "{:?}", r.first_audio);
+        for (target, pts) in [(6 * SECOND, r.first_audio[0].1), (8 * SECOND, r.first_audio[1].1)] {
+            assert!(pts <= target && target - pts < 30_000_000, "audio from {:.4} for {:.4}", secs(pts), secs(target));
+        }
+        assert!(r.audio_gaps.is_empty(), "{:?}", r.audio_gaps);
     }
 
     #[test]

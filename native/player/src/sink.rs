@@ -77,6 +77,8 @@ pub struct MockReport {
     pub audio_tags: Vec<(Ns, u8)>,
     /// AAC channel counts in the order fed (each change once).
     pub aac_channels: Vec<u32>,
+    /// First audio frame fed after open/seek: (target position, frame pts).
+    pub first_audio: Vec<(Ns, Ns)>,
 }
 
 struct MockState {
@@ -92,6 +94,7 @@ struct MockState {
     audio_codec: Option<Codec>,
     last_dts: Option<Ns>,
     expect_first: bool,
+    expect_first_audio: bool,
     stalled: bool,
 }
 
@@ -119,6 +122,7 @@ impl MockSink {
                 audio_codec: None,
                 last_dts: None,
                 expect_first: true,
+                expect_first_audio: true,
                 stalled: false,
             })),
         }
@@ -202,6 +206,11 @@ impl Sink for MockSink {
             s.video_end = Some(s.video_end.map_or(u.pts + u.duration, |e| e.max(u.pts + u.duration)));
         } else {
             s.report.audio_units += 1;
+            if s.expect_first_audio {
+                s.expect_first_audio = false;
+                let target = s.pos;
+                s.report.first_audio.push((target, u.pts));
+            }
             if let Some(c) = s.audio_codec.filter(|c| *c != u.codec) {
                 s.report.audio_codec_changes.push((u.pts, c, u.codec));
             }
@@ -247,6 +256,7 @@ impl Sink for MockSink {
         s.audio_end = None;
         s.last_dts = None;
         s.expect_first = true;
+        s.expect_first_audio = true;
         s.report.eos = false;
         s.tick = Instant::now();
         Ok(())
