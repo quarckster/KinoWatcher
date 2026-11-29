@@ -1,5 +1,5 @@
 // Reference lists and the other catalogues: genres, countries (Filter),
-// collections ("Подборки") and TV channels. docs/reference/api.md §4.
+// collections ("Подборки") and TV channels.
 
 import { api } from "./client";
 

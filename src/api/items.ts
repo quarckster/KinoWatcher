@@ -1,4 +1,4 @@
-// Items, lists and playlists. Field names: docs/reference/api.md §5.
+// Items, lists and playlists.
 
 import { DEFAULT_QUALITY, DEFAULT_STREAM_TYPE, type StreamType } from "../config";
 import { log } from "../log";

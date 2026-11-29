@@ -1,7 +1,6 @@
 // CDN speed test: download from each location's speed-test host for a few
-// seconds and report Mbit/s. Hosts from the KP WebApp
-// (docs/reference/api.md §6); `cors=true` asks the server for CORS headers
-// (the WebApp's usage).
+// seconds and report Mbit/s. Hosts from the KP WebApp; `cors=true` asks the
+// server for CORS headers (the WebApp's usage).
 
 import { log } from "../log";
 

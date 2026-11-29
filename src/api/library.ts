@@ -1,5 +1,4 @@
 // The user's own lists: "Я смотрю" (watching), history and bookmarks.
-// Endpoints: docs/reference/api.md §4 (Watching, History, Bookmarks).
 
 import { api } from "./client";
 

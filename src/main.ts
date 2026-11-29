@@ -1,5 +1,5 @@
 // KinoWatcher: kino.watch client for LG webOS TVs.
-// Startup: tokens → (refresh) → device/notify → home. See docs/reference/.
+// Startup: tokens → (refresh) → device/notify → home. See docs/development.md.
 
 import "@fontsource/roboto/cyrillic-400.css";
 import "@fontsource/roboto/cyrillic-500.css";

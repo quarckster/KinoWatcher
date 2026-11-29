@@ -1,4 +1,4 @@
-// App-wide constants. API behaviour: see docs/reference/api.md.
+// App-wide constants. API behaviour: see docs/development.md.
 
 // The full version (scripts/version.mjs): X.Y.Z for a release,
 // X.Y.Z-dev.N+g<commit> for a development build.
@@ -25,9 +25,8 @@ export const DEVICE_INFO = {
 };
 
 // Per-host request timeout before failing over to the next mirror. Measured
-// from the TV, the API sometimes takes
-// 4–12 s to answer (the mirrors are the same backend, so failing over early
-// only adds load).
+// from the TV, the API sometimes takes 4–12 s to answer (the mirrors are the
+// same backend, so failing over early only adds load).
 export const API_TIMEOUT_MS = 20000;
 
 // Playback ----------------------------------------------------------------

@@ -1,6 +1,6 @@
 // This TV's server-side settings on kino.watch (GET device/info,
-// POST device/{id}/settings): CDN location, 4K, HEVC (docs/reference/api.md
-// §7). They decide which CDN location and which renditions the API puts into
+// POST device/{id}/settings): CDN location, 4K, HEVC (docs/development.md,
+// "Device settings"). They decide which CDN location and which renditions the API puts into
 // stream links. The server applies
 // changes "within a minute".
 

@@ -1,4 +1,4 @@
-// Resume points and watched flags. Policy (docs/reference/api.md §8):
+// Resume points and watched flags. Policy:
 // report on pause / start / stop / error, skip reports
 // within MARKTIME_MIN_DELTA_S of the last one, plus a periodic report while
 // playing (driven by the player). Finished = reached the end, or stopped past
