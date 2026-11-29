@@ -97,7 +97,6 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   const qualityPill = btn("", () => pickQuality(), "track-pill");
   const audioPill = btn("", () => pickAudio(), "track-pill");
   const subsPill = btn("", () => pickSubs(), "track-pill");
-  const enginePill = btn("", () => pickEngine(), "track-pill");
   const pos = h("span.p-time");
   const dur = h("span.p-time.dur");
   const played = h("div.played");
@@ -118,7 +117,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       null,
       h("div.p-titles", null, title, subtitle),
       clock,
-      h("div.track-pills", { "data-group": "" }, qualityPill, audioPill, subsPill, enginePill),
+      h("div.track-pills", { "data-group": "" }, qualityPill, audioPill, subsPill),
     ),
     h(
       "div.p-bottom",
@@ -241,7 +240,6 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     subsPill.style.display = hasSubs ? "" : "none";
     const s = st.filter((t) => t.active)[0];
     subsPill.textContent = i18n.t("subtitles_x", { v: s ? prettyTrack(s.label) : externalActive >= 0 ? ep.subtitles[externalActive].lang || i18n.t("subs_on") : i18n.t("subs_off") });
-    enginePill.textContent = i18n.t("player_x", { v: engineLabel(engine) });
     playBtn.innerHTML = "";
     playBtn.appendChild(icon(player.media.paused ? "play" : "pause"));
     prevBtn.style.display = idx > 0 && !trailer ? "" : "none";
@@ -311,7 +309,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       toast(i18n.t("hls4_fallback"));
     } else {
       toast(msg, "error", 6000);
-      showControls(enginePill);
+      showControls(playBtn);
       return;
     }
     if (!stopped) startEpisode(t);
@@ -330,7 +328,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       return;
     }
     toast(msg, "error", 6000);
-    showControls(enginePill);
+    showControls(playBtn);
   };
 
   const pickAudio = () => {
@@ -385,21 +383,6 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     const cur = player.currentLevel();
     const sel = cur < 0 ? 0 : sorted.map((l) => l.id).indexOf(cur) + 1;
     pickOption(i18n.t("quality"), options, sel, (id) => player.setLevel(id));
-  };
-
-  const pickEngine = async () => {
-    const options: Option<Engine>[] = [
-      { label: i18n.t("engine_native"), sub: i18n.t("engine_native_short"), value: "native" },
-      { label: "hls.js", sub: i18n.t("engine_hlsjs_short"), value: "hlsjs" },
-    ];
-    if (await serviceAvailable()) options.unshift({ label: i18n.t("engine_service"), sub: i18n.t("engine_service_short"), value: "service" });
-    pickOption(i18n.t("player"), options, Math.max(0, options.map((o) => o.value).indexOf(engine)), (e) => {
-      if (e === engine) return;
-      engine = e;
-      setSetting("engine", e);
-      const t = player.media.currentTime;
-      startEpisode(t > 0 ? t : resumeTime(ep));
-    });
   };
 
   // ---- intro / outro ----

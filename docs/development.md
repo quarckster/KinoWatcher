@@ -58,7 +58,7 @@ To release: set `"version"` in `package.json`, commit, tag
   - Engines: KinoWatcher's native player (`native/`, a Luna service using LG's
     media pipeline; the default where it runs, tested on webOS 4.x, needs
     Homebrew Channel), hls.js (the fallback) and the built-in `<video>` HLS,
-    switchable from the player.
+    chosen in Settings.
   - Audio and subtitle choices are remembered per title. Default subtitles: a Russian forced track.
   - Intro skip uses timings from `api2/introdb`.
   - Progress is reported on pause, start, stop and error, plus every 60 s (no two reports within 5 s). Stopping past 90 % or reaching the end marks the video watched.
