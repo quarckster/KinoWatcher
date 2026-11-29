@@ -19,6 +19,7 @@ use std::collections::VecDeque;
 use std::sync::Mutex;
 use std::time::Instant;
 
+use crate::demux::nal;
 use crate::media::{Codec, Ns, Unit, SECOND};
 use crate::sink::{AudioInfo, Feed, Sink, StreamInfo};
 
@@ -99,7 +100,7 @@ extern "C" {
 
 extern "C" fn on_acb(_acb: c_long, _task: c_long, event: c_long, _app: c_long, _play: c_long, reply: *const c_char) {
     if event < 0 && !reply.is_null() {
-        eprintln!("smp: acb: {}", unsafe { CStr::from_ptr(reply).to_string_lossy() });
+        dlog!("smp: acb: {}", unsafe { CStr::from_ptr(reply).to_string_lossy() });
     }
 }
 
@@ -119,6 +120,8 @@ pub struct SmpStats {
     pub flow: AtomicU64,
     /// Audio skipped (already part of a reload), queued in a replay.
     pub skipped_audio: AtomicU64,
+    /// Video before a seek target that no picture references, not decoded.
+    pub skipped_video: AtomicU64,
     pub replay_queued: AtomicU64,
     /// getCurrentPlaytime's raw value, last read.
     pub playtime: AtomicI64,
@@ -183,7 +186,7 @@ extern "C" fn on_event(t: c_int, num: i64, s: *const c_char, data: *mut c_void) 
             if ev.verbose {
                 let n = ev.stats.flow.fetch_add(1, Ordering::Relaxed);
                 if n < 12 {
-                    eprintln!("smp: flow event {:#x} {} {}", t, num, text);
+                    dlog!("smp: flow event {:#x} {} {}", t, num, text);
                 }
             }
             return;
@@ -191,7 +194,7 @@ extern "C" fn on_event(t: c_int, num: i64, s: *const c_char, data: *mut c_void) 
         _ => {}
     }
     if ev.verbose {
-        eprintln!("smp: event {:#x} {} {} {}", t, event_name(t), num, text.chars().take(200).collect::<String>());
+        dlog!("smp: event {:#x} {} {} {}", t, event_name(t), num, text.chars().take(200).collect::<String>());
     }
     match t {
         0x16 => unsafe {
@@ -291,6 +294,11 @@ pub struct SmpSink {
     /// Where a fresh pipeline should start (the stream starts at the
     /// keyframe before it): reached by a seek once loaded, then a replay.
     start_target: Option<Ns>,
+    /// Pictures shown before this aren't needed unless referenced: the
+    /// decoder only has to get from the keyframe to the seek target.
+    skip_before: Option<Ns>,
+    /// The HEVC stream has one temporal sub-layer (its SPS says so).
+    single_layer: bool,
 }
 
 unsafe impl Send for SmpSink {}
@@ -332,6 +340,8 @@ impl SmpSink {
             skip_audio_to: None,
             window: (0, 0, 1920, 1080),
             start_target: None,
+            skip_before: None,
+            single_layer: false,
         }
     }
 
@@ -353,7 +363,7 @@ impl SmpSink {
     fn start_seek(&mut self, to: Ns, base: Ns) -> Result<(), String> {
         let ms = ((to - base).max(0) / 1_000_000).max(1);
         if self.verbose {
-            eprintln!("smp: seek to {:.3} s (timeline origin {:.3} s)", to as f64 / 1e9, base as f64 / 1e9);
+            dlog!("smp: seek to {:.3} s (timeline origin {:.3} s)", to as f64 / 1e9, base as f64 / 1e9);
         }
         if !self.loaded() {
             self.deferred_seek = Some(ms);
@@ -438,6 +448,16 @@ impl SmpSink {
     fn feed_unit(&mut self, u: &Unit, base: Ns) -> Result<Feed, String> {
         self.held_bytes += u.data.len();
         self.held.push_back(Held { unit: u.clone(), gen: self.gen });
+        if u.codec == Codec::H265 && u.key {
+            if let Some(single) = nal::hevc_single_layer(&u.data) {
+                self.single_layer = single;
+            }
+        }
+        // Kept in `held` (a reload may need it), but not decoded.
+        if u.codec.is_video() && self.skip_before.map(|t| u.pts + u.duration.max(SECOND / 100) <= t).unwrap_or(false) && nal::unreferenced(u.codec, &u.data, self.single_layer) {
+            self.stats.skipped_video.fetch_add(1, Ordering::Relaxed);
+            return Ok(Feed::Ok);
+        }
         let data = &self.held.back().unwrap().unit.data;
         let payload = format!(
             "{{\"bufferAddr\":\"{:p}\",\"bufferSize\":{},\"pts\":{},\"esData\":{}}}",
@@ -520,7 +540,7 @@ impl SmpSink {
         info.start = to;
         let paused = self.paused;
         if self.verbose {
-            eprintln!("smp: reloading for {:?} at {:.3} s, {} video units from the keyframe", a.codec, to as f64 / 1e9, video.len());
+            dlog!("smp: reloading for {:?} at {:.3} s, {} video units from the keyframe", a.codec, to as f64 / 1e9, video.len());
         }
         self.open(&info)?;
         self.paused = paused;
@@ -535,6 +555,7 @@ impl SmpSink {
         self.replay_phase = Some(Replay::Loading);
         self.replay_to = to;
         self.skip_audio_to = Some(to);
+        self.skip_before = Some(to);
         Ok(())
     }
 
@@ -572,7 +593,7 @@ impl SmpSink {
                     }
                     let ms = ((self.replay_to - base).max(0) / 1_000_000).max(1);
                     if self.verbose {
-                        eprintln!("smp: reloaded; seek to {} ms and feed {}+{} units again", ms, self.replay[0].len(), self.replay[1].len());
+                        dlog!("smp: reloaded; seek to {} ms and feed {}+{} units again", ms, self.replay[0].len(), self.replay[1].len());
                     }
                     self.do_seek(ms)?;
                     self.gen += 1;
@@ -625,7 +646,7 @@ impl Sink for SmpSink {
             });
             let payload = CString::new(self.payload(info)).unwrap();
             if self.verbose {
-                eprintln!("smp: load {}", payload.to_string_lossy());
+                dlog!("smp: load {}", payload.to_string_lossy());
             }
             let data = &*events as *const Events as *mut c_void;
             self.events = Some(events);
@@ -647,6 +668,7 @@ impl Sink for SmpSink {
         self.replay_phase = None;
         self.skip_audio_to = None;
         self.start_target = (info.start > 0).then_some(info.start);
+        self.skip_before = None;
         Ok(())
     }
 
@@ -660,7 +682,7 @@ impl Sink for SmpSink {
             }
             self.deferred_seek = None;
             if self.verbose {
-                eprintln!("smp: deferred seek to {} ms", ms);
+                dlog!("smp: deferred seek to {} ms", ms);
             }
             self.do_seek(ms)?;
         }
@@ -706,7 +728,7 @@ impl Sink for SmpSink {
                 self.base = Some(b);
                 self.first_video = Some(b);
                 if self.verbose {
-                    eprintln!("smp: timestamps relative to {:.3} s", b as f64 / 1e9);
+                    dlog!("smp: timestamps relative to {:.3} s", b as f64 / 1e9);
                 }
                 if let Some(to) = self.pending_seek.take() {
                     self.start_seek(to, b)?;
@@ -716,12 +738,13 @@ impl Sink for SmpSink {
                 // it, seek once loaded and feed it again (as for a reload).
                 if let Some(to) = self.start_target.take().filter(|t| *t > b + SECOND / 2) {
                     if self.verbose {
-                        eprintln!("smp: start at {:.3} s from the keyframe at {:.3} s", to as f64 / 1e9, b as f64 / 1e9);
+                        dlog!("smp: start at {:.3} s from the keyframe at {:.3} s", to as f64 / 1e9, b as f64 / 1e9);
                     }
                     self.replay = [Vec::new(), vec![u.clone()]];
                     self.replay_at = [0, 0];
                     self.replay_phase = Some(Replay::Loading);
                     self.replay_to = to;
+                    self.skip_before = Some(to);
                     self.pump_replay()?;
                     return Ok(Feed::Ok);
                 }
@@ -775,6 +798,7 @@ impl Sink for SmpSink {
         self.base = None;
         self.first_video = None;
         self.pending_seek = Some(to);
+        self.skip_before = Some(to);
         if let Some(e) = &self.events {
             e.frame_pts.store(-1, Ordering::SeqCst);
             e.eos.store(false, Ordering::SeqCst);

@@ -686,7 +686,7 @@ impl Loader {
             match self.fetcher.get_text(url) {
                 Err(FetchError::Network(e)) if tries < 3 => {
                     tries += 1;
-                    eprintln!("player: {} (retry {})", e, tries);
+                    dlog!("player: {} (retry {})", e, tries);
                     std::thread::sleep(Duration::from_secs(1 << tries));
                 }
                 r => return r,
@@ -708,7 +708,7 @@ impl Loader {
             let m = hls::parse_media(&text, &url).map_err(FetchError::Network)?;
             if let Some(t) = self.video_lists.iter().flatten().next() {
                 if t.segments.len() != m.segments.len() {
-                    eprintln!("player: variant {} has {} segments, not {}", level, m.segments.len(), t.segments.len());
+                    dlog!("player: variant {} has {} segments, not {}", level, m.segments.len(), t.segments.len());
                 }
             }
             self.video_lists[level] = Some(m);
@@ -742,7 +742,7 @@ impl Loader {
             match self.fetcher.get(url, range, move |_| !sh.cancel.load(Ordering::SeqCst)) {
                 Err(FetchError::Network(e)) if tries < 3 => {
                     tries += 1;
-                    eprintln!("player: {} (retry {})", e, tries);
+                    dlog!("player: {} (retry {})", e, tries);
                     std::thread::sleep(Duration::from_secs(1 << tries));
                 }
                 r => return r,
@@ -1052,7 +1052,7 @@ impl Loader {
                 Err(FetchError::Cancelled) => Ok(lower.map(Got::Lower)),
                 Err(FetchError::Network(e)) if tries < 3 => {
                     tries += 1;
-                    eprintln!("player: {} (retry {})", e, tries);
+                    dlog!("player: {} (retry {})", e, tries);
                     std::thread::sleep(Duration::from_secs(1 << tries));
                     continue;
                 }
@@ -1100,7 +1100,7 @@ impl Loader {
             match self.download_video(seq, level, duration, abandon)? {
                 None => return Ok(()), // a command came in
                 Some(Got::Lower(l)) => {
-                    eprintln!("player: segment {} abandoned at level {} for {}", seq, level, l);
+                    dlog!("player: segment {} abandoned at level {} for {}", seq, level, l);
                     level = l;
                 }
                 Some(Got::Data(f)) => {
@@ -1198,7 +1198,7 @@ impl Loader {
             return Ok(());
         }
         if let Err(e) = self.ensure_audio_list(track) {
-            eprintln!("player: audio track {}: {}", track, e);
+            dlog!("player: audio track {}: {}", track, e);
             return Ok(());
         }
         let join = {
