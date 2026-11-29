@@ -1,4 +1,8 @@
 node_modules/
+
+# API client credentials (see .env.example)
+.env.local
+.env.*.local
 dist/
 out/
 

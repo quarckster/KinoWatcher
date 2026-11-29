@@ -9,7 +9,7 @@ Combined from three sources. Where they disagree, every variant is listed.
 | **[pwa]** | "KP WebApp" (kpapp.link) jQuery PWA, static analysis |
 | **[kodi]** | kodi.kino.pub add-on, which the spike was ported from |
 
-No client secrets are recorded here. The spike uses the public Kodi credentials from `src/config.ts`.
+No client secrets are recorded here. The app takes its client credentials at build time (`.env.local`, see `.env.example`).
 
 ## 1. Hosts
 

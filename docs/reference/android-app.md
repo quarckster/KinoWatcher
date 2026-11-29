@@ -856,7 +856,7 @@ maps LEFT/PREV and RIGHT/NEXT to the previous or next clip and any other key to 
 
 ---
 
-## 7. Gaps vs our spike (`/home/dmitry/Code/Personal/kinowatcher`)
+## 7. Gaps vs our spike (this repository)
 
 1. **Refresh endpoint and shape.** The APK refreshes with `POST oauth2/device?grant_type=refresh_token&client_id&client_secret&refresh_token`,
    all in the query with an empty body. The spike posts a form to `oauth2/token`. Switch to the APK

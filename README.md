@@ -20,6 +20,7 @@ collections, TV channels, Я смотрю, history, bookmarks and settings.
 
 ```sh
 npm install
+cp .env.example .env.local   # then fill in the API client credentials
 npm run dev          # http://localhost:5173
 npm run build        # → dist/ (ES5 legacy bundle that loads from file://)
 npm run typecheck
@@ -35,10 +36,10 @@ npm run typecheck
 
 ## Deploy to the TV (rooted; no LG Developer Mode)
 
-1. Homebrew Channel → Settings → enable SSH (key-based; root@192.168.8.100).
+1. Homebrew Channel → Settings → enable SSH (key-based; `root@<tv-ip>`).
 2. Register the TV with the webOS CLI once (it uses SSH, port 22, user root):
    ```sh
-   npx ares-setup-device --add tv --info "{'host':'192.168.8.100','port':'22','username':'root','privatekey':'~/.ssh/id_rsa'}"
+   npx ares-setup-device --add tv --info "{'host':'<tv-ip>','port':'22','username':'root','privatekey':'~/.ssh/id_rsa'}"
    ```
    Or install `out/*.ipk` with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop).
 3. `npm run package` → `out/com.kinowatcher.app_0.2.0_all.ipk`

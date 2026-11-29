@@ -72,6 +72,7 @@ function mapOAuthError(e: any): any {
 }
 
 function oauthQuery(params: Params): Params {
+  if (!CLIENT_ID || !CLIENT_SECRET) throw new Error("This build has no API client credentials (see .env.example)");
   const query: Params = { client_id: CLIENT_ID, client_secret: CLIENT_SECRET };
   Object.keys(params).forEach((k) => (query[k] = params[k]));
   return query;
