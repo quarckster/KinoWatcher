@@ -1,5 +1,8 @@
 import { defineConfig, type Plugin } from "vite";
 import legacy from "@vitejs/plugin-legacy";
+import { setAppinfoVersion, version } from "./scripts/version.mjs";
+
+const VERSION = version();
 
 // webOS 4.5 ships a Chromium 53 web engine: no ES modules, no optional
 // chaining, no flex `gap`. We emit only the legacy (SystemJS, ES5) bundle so
@@ -19,6 +22,18 @@ function stripCrossorigin(): Plugin {
   };
 }
 
+// appinfo.json carries the last release (webOS wants plain X.Y.Z); the
+// app itself shows the full version (a dev build's included).
+function appinfoVersion(): Plugin {
+  return {
+    name: "appinfo-version",
+    apply: "build",
+    writeBundle(options) {
+      setAppinfoVersion((options.dir || "dist") + "/appinfo.json", VERSION.release);
+    },
+  };
+}
+
 export default defineConfig({
   base: "./",
   // webos/ holds appinfo.json + icons; copied verbatim into dist/.
@@ -29,7 +44,11 @@ export default defineConfig({
       renderModernChunks: false,
     }),
     stripCrossorigin(),
+    appinfoVersion(),
   ],
+  define: {
+    __APP_VERSION__: JSON.stringify(VERSION.full),
+  },
   build: {
     outDir: "dist",
     emptyOutDir: true,

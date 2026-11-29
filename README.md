@@ -46,6 +46,31 @@ npm run typecheck
    native player; `_all.ipk`, web app only, without the webOS toolchain)
 4. `npm run deploy` (ares-install + ares-launch); `npm run inspect` opens DevTools.
 
+## Versions
+
+Semver-style milestones: `0.y.z` while in development (minor = features,
+patch = fixes), `1.0.0` at the first public release; from then on a major
+version for what users must deal with (a TV or webOS version dropped,
+re-activation, settings reset, a feature removed).
+
+The version comes from git (`scripts/version.mjs`):
+
+- A release is a tag `vX.Y.Z`. Built there with no uncommitted changes, the
+  app is `X.Y.Z`.
+- Any other build is a pre-release of the next minor version, so it sorts
+  after the last release: `0.3.0-dev.67+g0085fff` is 67 commits after
+  `v0.2.0`, at commit `0085fff` (`.dirty` with uncommitted changes). The
+  real next number is chosen when releasing.
+- The app shows the full version (side menu, device info sent to
+  kino.watch); the native player service reports it too (`info`), and the
+  app warns in its log if they differ. The IPK is named by it
+  (`com.kinowatcher.app_0.3.0-dev.67+g0085fff_arm.ipk`). webOS's
+  `appinfo.json` only takes `X.Y.Z`, so it carries the last release: a real
+  release still installs as an update over a dev build.
+
+To release: set `"version"` in `package.json`, commit, tag
+`git tag -a vX.Y.Z -m "KinoWatcher X.Y.Z"`, then `npm run package`.
+
 ## Remote control
 
 | Where | Key | Action |

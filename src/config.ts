@@ -1,6 +1,8 @@
 // App-wide constants. API behaviour: see docs/reference/api.md.
 
-export const APP_VERSION = "0.2.0";
+// The full version (scripts/version.mjs): X.Y.Z for a release,
+// X.Y.Z-dev.N+g<commit> for a development build.
+export const APP_VERSION: string = __APP_VERSION__;
 
 // API hosts, tried in order; the last one that worked is remembered
 // (api/hosts.ts). Order as the kino.pub backend recommends for clients
