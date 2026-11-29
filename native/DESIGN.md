@@ -136,6 +136,13 @@ delivers it.
   the current position, then continue feeding from the new dub at the next
   frame boundary. No flush. Tested seamless. Audio is fed a shorter time
   ahead than video (target ~0.5–1 s) so the change is heard quickly.
+- **Stereo ↔ 5.1 AAC:** LG's AAC decoder resets when the channel count
+  changes: up to a second of silence. With `stereoAs51` (the web app's
+  "Seamless dub switching", on by default) stereo AAC frames reach the
+  decoder as 5.1: the channel pair copied bit for bit to front left/right,
+  with silent centre, surround and LFE elements added (`player/src/aac.rs`).
+  Not a transcode; the decoded front pair is identical to the stereo
+  original. Tested: no gap either way, same loudness through the soundbar.
 - **Across codecs (AAC ↔ AC3):** LG's pipeline decodes only the audio
   codec it was loaded with (other audio plays silently; tested). So the
   pipeline is loaded again for the new codec, fed the held video from the
@@ -211,3 +218,5 @@ None of these needs a decision; each is settled by a test on the TV.
 - How short the audio feed lead can be before the decoder underruns
   (step 5).
 - Whether the AAC ↔ AC3 silence can be shortened (step 5).
+- ~~Why some AAC ↔ AAC dub changes leave a gap~~: a channel count change
+  (stereo ↔ 5.1) resets the decoder; solved by `stereoAs51` (see Audio).

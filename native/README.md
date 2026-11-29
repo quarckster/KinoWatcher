@@ -258,3 +258,25 @@ it plays `html.native-video` makes the page transparent, and
 minutes on the film's timeline) in the chosen subtitle look. If the
 service fails, playback continues with hls.js; expired links go through
 the usual recovery. Leaving the player calls `stop`.
+
+## Tuning (step 5, 2026-11-29)
+
+- **Exact start**: a fresh pipeline starts at the requested position, not
+  the keyframe before it (the data from the keyframe is kept, the pipeline
+  seeks once loaded and is fed it again): playing ~3–8 s after `load`,
+  first position exactly the one asked for.
+- **Memory**: engine buffer cap 64 MB (about a minute of 4K, 90–100 s on
+  calmer scenes; the ABR simulator's stalls barely change: 3.5 s against
+  3.3 s at 96 MB), sink copies (held video, replay) 32 MB each. Service
+  RSS ~110 MB while playing 4K.
+- **CPU** while playing 4K with a full buffer: ~34% of one core for the
+  whole process, of which ~15% is ours (download and TLS ~10%, feeding ~5%,
+  main loop ~1%) and the rest LG's decoder and audio output threads running
+  in the process. ~80% for the first seconds while the buffer fills.
+- **Stereo ↔ 5.1 dub changes**: LG's AAC decoder resets on a channel count
+  change (heard: a gap at 5.1 → stereo and stereo → 5.1, none at 5.1 → 5.1
+  or stereo → stereo). `stereoAs51` hands stereo AAC frames over as 5.1
+  (`player/src/aac.rs`; ~14 bytes a frame, 8 ms of CPU per 10 s of audio):
+  heard on the TV with no gap at any change and the same loudness as
+  plain stereo. `examples/upmix` converts an ADTS file for checking with
+  ffmpeg (the decoded front pair matches the stereo original exactly).
