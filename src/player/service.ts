@@ -151,6 +151,8 @@ export interface LoadParams {
   audio?: number;
   quality?: string | number;
   bandwidth?: number;
+  /** Stereo AAC dubs handed to the decoder as 5.1: no gap switching to or from a 5.1 dub. */
+  stereoAs51?: boolean;
 }
 
 type Listener = () => void;

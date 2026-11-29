@@ -66,6 +66,7 @@ export const PLAYER_TOGGLES: Toggle[] = [
   { key: "next_episode", get label() { return t("set_next_episode"); }, def: true },
   { key: "skip_intro", get label() { return t("set_skip_intro"); }, get sub() { return t("set_skip_intro_sub"); }, def: true },
   { key: "ac3_default", get label() { return t("set_ac3"); }, get sub() { return t("set_ac3_sub"); }, def: false },
+  { key: "seamless_dubs", get label() { return t("set_seamless_dubs"); }, get sub() { return t("set_seamless_dubs_sub"); }, def: true },
   { key: "remaining_time", get label() { return t("set_remaining"); }, get sub() { return t("set_remaining_sub"); }, def: false },
   // From the Android app's player settings (stop_on_click, skip_intro_button,
   // random_episode_button, statistic_always).

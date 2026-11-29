@@ -172,6 +172,8 @@ export const uk: Dict = {
   set_skip_intro_sub: "автоматично, якщо відомі її межі",
   set_ac3: "AC3 за замовчуванням",
   set_ac3_sub: "вибирати озвучення AC3, якщо воно є (HLS4)",
+  set_seamless_dubs: "Плавна зміна озвучення",
+  set_seamless_dubs_sub: "нативний плеєр: без паузи при зміні стерео і 5.1 (стерео грає як 5.1 без змін)",
   set_remaining: "Показувати залишок часу",
   set_remaining_sub: "замість тривалості в плеєрі",
   set_server_section: "Сервер kino.watch",

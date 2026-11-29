@@ -184,6 +184,8 @@ export const en = {
   set_skip_intro_sub: "automatically, when the intro is known",
   set_ac3: "Prefer AC3",
   set_ac3_sub: "pick AC3 audio when there is one (HLS4)",
+  set_seamless_dubs: "Seamless dub switching",
+  set_seamless_dubs_sub: "native player: no pause switching between stereo and 5.1 dubs (stereo is played as 5.1, unchanged)",
   set_remaining: "Show remaining time",
   set_remaining_sub: "instead of the duration in the player",
   set_server_section: "kino.watch server",

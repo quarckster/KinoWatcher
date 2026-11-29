@@ -131,6 +131,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   const stats = h("div.p-stats.hidden");
   const el = h("div.screen.player", null, video, spinner, osd, controls, skipBtn, stats);
   const player = new Player(video);
+  player.stereoAs51 = toggleOn("seamless_dubs");
 
   // ---- state ----
   let idx = startIdx;

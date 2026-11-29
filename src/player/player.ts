@@ -90,6 +90,8 @@ export class Player {
   private subActive = -1;
   private levelChoice = -1;
   private capH = 0;
+  /** Native player: stereo AAC dubs as 5.1 (seamless switches to and from 5.1 dubs). */
+  stereoAs51 = true;
   private handlers: { [event: string]: (() => void)[] } = {};
   private blobUrls: string[] = [];
   onTracksChanged: () => void = () => {};
@@ -229,7 +231,7 @@ export class Player {
     } catch (e) {
       /* no storage */
     }
-    m.load({ url, startMs: Math.round(startAt * 1000), quality: this.capH ? "max:" + this.capH : "auto", bandwidth });
+    m.load({ url, startMs: Math.round(startAt * 1000), quality: this.capH ? "max:" + this.capH : "auto", bandwidth, stereoAs51: this.stereoAs51 });
   }
 
   // ---- audio ----
