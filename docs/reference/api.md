@@ -12,11 +12,9 @@ No client secrets are recorded here. The app takes its client credentials at bui
 
 ## 1. Hosts
 
-| Host | Seen in | Notes |
-|---|---|---|
-| `api.service-kp.com` | [docs] | Host in the documentation |
-| `api.srvkp.com` | [kodi], [pwa], spike | Sends `Access-Control-Allow-Origin: *`. The spike has verified it from desktop Chrome. |
-| `api.boramoraboom.ru` | [pwa] | Mirror the PWA tries **first**; probably an anti-blocking entry point for RU users |
+The API is served from several mirror hosts (the list is in `src/config.ts`),
+one of them meant for users in Russia. They send
+`Access-Control-Allow-Origin: *`.
 
 - **Failover:**
   - A timeout per host (from the TV the API sometimes takes 4–12 s).
@@ -29,8 +27,7 @@ No client secrets are recorded here. The app takes its client credentials at bui
   - `api2/…` extra proxy: search v1.1, backdrops, IntroDB, TVmaze
 - **Images:**
   - Posters: `posters.{small,medium,big,wide}`.
-  - Image proxy `m.staticpop.net` [pwa].
-  - Cast photos: `https://media.srvkp.com/actors/<md5(utf8 name)>.jpg` [pwa].
+  - Cast photos: `actors/<md5(utf8 name)>.jpg` on the media host [pwa].
 
 ## 2. Auth: OAuth device flow
 
@@ -202,7 +199,7 @@ These are not part of the official docs.
 
 **CDN location:**
 - Set it server-side with `serverLocation` in the device settings (§7). It appears as `loc=` in the issued URLs.
-- Speed-test hosts: `speed.{msk-static-05..07, ams-static-01..03}.cdntogo.net/speedtest/garbage.php?ckSize=100`.
+- Each location has speed-test hosts serving `speedtest/garbage.php?ckSize=100`.
 
 **Subtitles:**
 - [pwa] the player uses the subtitle renditions in the **hls4 manifest**.

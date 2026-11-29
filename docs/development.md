@@ -55,7 +55,7 @@ To release: set `"version"` in `package.json`, commit, tag
 
 - **API** (`src/api/`, reference: [reference/api.md](reference/api.md)): the
   token is sent as `?access_token=` (see CORS below).
-  - Mirror failover across `api.srvkp.com`, `api.boramoraboom.ru` and `api.service-kp.com`, remembering the last host that worked.
+  - Mirror failover across the API hosts, remembering the last one that worked.
   - Device-code login; refresh tries `oauth2/token`, then `oauth2/device`.
   - 401 → refresh once and retry; 429 → back off and retry.
 - **Streams:** `hls4` (one adaptive playlist with every quality, audio track and
@@ -80,7 +80,7 @@ To release: set `"version"` in `package.json`, commit, tag
 
 ### CORS
 
-- `api.srvkp.com` sends `Access-Control-Allow-Origin: *` and
+- The API sends `Access-Control-Allow-Origin: *` and
   `Access-Control-Allow-Headers: *`. The wildcard never covers
   `Authorization` (Fetch spec), and Chromium 53 doesn't support the wildcard at
   all, so an `Authorization: Bearer` header would fail the preflight.
