@@ -332,8 +332,8 @@ button {
 
 .frame .ratings-row {
   position: absolute;
-  left: 8px;
-  right: 8px;
+  left: 6px;
+  right: 6px;
   bottom: 10px;
   white-space: nowrap;
   overflow: hidden;
@@ -342,8 +342,8 @@ button {
 .rating-pill {
   display: inline-block;
   height: 30px;
-  margin-right: 4px;
-  padding: 0 7px;
+  margin-right: 3px;
+  padding: 0 5px;
   border: 2px solid rgba(255, 255, 255, 0.14);
   border-radius: 15px;
   box-sizing: border-box;
