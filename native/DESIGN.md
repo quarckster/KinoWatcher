@@ -135,7 +135,7 @@ delivers it.
 - **Same codec (AAC ↔ AAC, AC3 ↔ AC3):** fetch the new dub's segment for
   the current position, then continue feeding from the new dub at the next
   frame boundary. No flush. Tested seamless. Audio is fed a shorter time
-  ahead than video (target ~0.5–1 s) so the change is heard quickly.
+  ahead than video (0.5 s) so the change is heard quickly.
 - **Stereo ↔ 5.1 AAC:** LG's AAC decoder resets when the channel count
   changes: up to a second of silence. With `stereoAs51` (the web app's
   "Seamless dub switching", on by default) stereo AAC frames reach the
@@ -146,9 +146,11 @@ delivers it.
 - **Across codecs (AAC ↔ AC3):** LG's pipeline decodes only the audio
   codec it was loaded with (other audio plays silently; tested). So the
   pipeline is loaded again for the new codec, fed the held video from the
-  last keyframe, and seeked to where the new audio starts: about 1 s of
-  paused picture, no jump (tested). Converting AAC to AC3 (5% of a core)
-  stays a possible opt-in later.
+  last keyframe, and seeked to where the new audio starts: ~1.5–2 s of
+  paused picture, no jump (tested). Most of it is LG's (unload ~0.4 s,
+  load ~0.3 s); the decode from the keyframe skips pictures nothing
+  references (`demux/nal.rs`), about halving it. Converting AAC to AC3
+  (5% of a core) stays a possible opt-in later.
 
 ## Lifecycle
 
@@ -215,8 +217,13 @@ None of these needs a decision; each is settled by a test on the TV.
   `luna://org.webosbrew.hbchannel.service/exec` with
   `elevate-service <service>; pkill -x player-service` (tested from the
   page).
-- How short the audio feed lead can be before the decoder underruns
-  (step 5).
-- Whether the AAC ↔ AC3 silence can be shortened (step 5).
+- ~~How short the audio feed lead can be~~: 0.3 s played clean through
+  the app (no clicks, switches slightly quicker than at 1 s); 0.5 s is the
+  default, for margin.
+- ~~Whether the AAC ↔ AC3 silence can be shortened~~: partly; see Audio.
+- ~~The seek sound gap~~: kino.watch rounds playlist times, so an audio
+  segment can start ~0.1 s after its playlist time; a seek there began
+  audio late. Audio after a start, seek or dub switch now comes from the
+  previous segment when needed.
 - ~~Why some AAC ↔ AAC dub changes leave a gap~~: a channel count change
   (stereo ↔ 5.1) resets the decoder; solved by `stereoAs51` (see Audio).

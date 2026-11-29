@@ -280,3 +280,30 @@ the usual recovery. Leaving the player calls `stop`.
   heard on the TV with no gap at any change and the same loudness as
   plain stereo. `examples/upmix` converts an ADTS file for checking with
   ffmpeg (the decoded front pair matches the stereo original exactly).
+- **Seeks and reloads**: the decoder has to decode from the keyframe (one
+  per ~10 s segment) to the target at ~90 pictures/s in 4K. Pictures
+  before the target that nothing references (half of kino.watch's: TRAIL_N
+  in one temporal layer) are now not decoded: a seek 7.3 s past the
+  keyframe 1.95 s → 1.02 s; an AAC ↔ AC3 reload ~2.7 s → ~2.0 s at worst
+  (unload ~0.4 s and load ~0.3 s of it are LG's). Screen captures after
+  each showed intact pictures.
+- **Seek sound gap**: kino.watch's playlist times are rounded, and an
+  audio segment's frames start up to ~0.1 s after its playlist time (50:00
+  is at 50:00.101): a seek there began audio late. Fixed (the previous
+  segment's last frames are fetched when needed).
+- **Audio lead**: 0.3 s and 1 s both clean through the app (heard); 0.3 s
+  felt slightly quicker on dub switches. Default 0.5 s.
+- **ABR on the TV** (`/tmp/kwplayer.rate` cap): 40 → 3 Mbps for 150 s →
+  40 Mbps with ~75 s buffered: no stall, 1008p within ~40 s (after two
+  segments at 378p and two at 672p: right after a 10× drop the robust
+  estimate is very cautious; flooring it at the last measured rate
+  added stalls on erratic links in the simulator, so it stays), 4K again
+  one segment after the cap lifted. A 30 s dip to 3 Mbps with 80 s
+  buffered kept 4K throughout. In the simulator the planner keeps its
+  level while the next segment would arrive with 40 s to spare: stalls
+  unchanged, fewer quality switches and re-downloads.
+- **Debug mode** (`touch /tmp/kwplayer.debug`): pipeline events and the
+  engine trace with times in `/tmp/kwplayer.log`; `/tmp/kwplayer.rate`
+  (Mbps) caps downloads; `/tmp/kwplayer.cfg` overrides feed leads
+  (`audio_lead=0.5`). Screens can be captured with
+  `luna://com.webos.service.tv.capture/executeOneShot` (video included).
