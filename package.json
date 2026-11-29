@@ -1,6 +1,6 @@
 {
   "name": "kinowatcher",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "kino.watch client for LG webOS TVs (webOS 4.5 / Chromium 53)",
   "type": "module",
