@@ -1,0 +1,34 @@
+#!/bin/sh
+# Build the IPK: the web app, plus the native player service
+# (com.kinowatcher.app.player, native/player) when the webOS toolchain is in
+# toolchain/ (see native/README.md). Without it the IPK has the web app only
+# and the player uses hls.js or the built-in engine.
+set -eu
+cd "$(dirname "$0")/.."
+npm run build
+VERSION=$(node -p 'require("./package.json").version')
+ID=com.kinowatcher.app.player
+STAGE=build/service/$ID
+rm -rf build/service
+SERVICE_DIR=""
+if [ -x toolchain/arm-webos-linux-gnueabi_sdk-buildroot/bin/arm-webos-linux-gnueabi-gcc ] && command -v cargo >/dev/null; then
+  (cd native && cargo build --release -p player --bin player-service)
+  mkdir -p "$STAGE"
+  cp native/target/armv7-unknown-linux-gnueabi/release/player-service "$STAGE/"
+  chmod 755 "$STAGE/player-service"
+  cat > "$STAGE/services.json" <<JSON
+{
+  "id": "$ID",
+  "description": "KinoWatcher native player",
+  "engine": "native",
+  "executable": "player-service",
+  "services": [{ "name": "$ID" }]
+}
+JSON
+  printf '{\n  "name": "%s",\n  "version": "%s"\n}\n' "$ID" "$VERSION" > "$STAGE/package.json"
+  SERVICE_DIR=$STAGE
+else
+  echo "package: no webOS toolchain, packaging without the native player" >&2
+fi
+mkdir -p out
+npx ares-package --no-minify dist $SERVICE_DIR -o out

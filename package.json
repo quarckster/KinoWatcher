@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview --host",
     "typecheck": "tsc --noEmit",
-    "package": "npm run build && ares-package --no-minify dist -o out",
+    "package": "sh scripts/package.sh",
     "deploy": "ares-install --device tv out/*.ipk && ares-launch --device tv com.kinowatcher.app",
     "inspect": "ares-inspect --device tv --app com.kinowatcher.app --open"
   },
