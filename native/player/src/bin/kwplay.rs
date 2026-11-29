@@ -1,7 +1,7 @@
 //! Play an HLS master URL with the player engine and the mock decoder,
 //! printing the status every second (on the PC or on the TV).
 //!
-//!   kwplay <master URL> [--audio N] [--start S] [--quality auto|max:H|H]
+//!   kwplay <master URL> [--audio N] [--start S] [--quality auto|max:H|H] [--stereo-as-51]
 //!          [--hlsjs] [--speed X] [--for S] [--at T:seek=S|audio=N|quality=Q|pause|play]...
 //!          [--sink mock|smp] [--app-id ID] [-v]
 //!
@@ -50,7 +50,7 @@ fn main() {
     }
     let mut args = std::env::args().skip(1);
     let url = args.next().unwrap_or_else(|| {
-        eprintln!("usage: kwplay <master URL> [--audio N] [--start S] [--quality auto|max:H|H] [--hlsjs] [--speed X] [--for S] [--at T:CMD]...");
+        eprintln!("usage: kwplay <master URL> [--audio N] [--start S] [--quality auto|max:H|H] [--stereo-as-51] [--hlsjs] [--speed X] [--for S] [--at T:CMD]...");
         std::process::exit(2);
     });
     let mut opts = Options::default();
@@ -68,6 +68,7 @@ fn main() {
             "--start" => opts.start = v().parse().unwrap(),
             "--quality" => opts.quality = quality(&v()),
             "--bandwidth" => opts.bandwidth_hint = Some(v().parse::<f64>().unwrap() * 1e6),
+            "--stereo-as-51" => opts.stereo_as_51 = true,
             "--hlsjs" => cfg.abr = AbrKind::HlsJs,
             "--speed" => speed = v().parse().unwrap(),
             "--for" => run_for = v().parse().unwrap(),

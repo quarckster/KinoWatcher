@@ -75,6 +75,8 @@ pub struct MockReport {
     /// The first payload byte after each audio frame's header, for tests
     /// that tag tracks: (pts, tag).
     pub audio_tags: Vec<(Ns, u8)>,
+    /// AAC channel counts in the order fed (each change once).
+    pub aac_channels: Vec<u32>,
 }
 
 struct MockState {
@@ -217,6 +219,12 @@ impl Sink for MockSink {
             };
             if let Some(t) = tag {
                 s.report.audio_tags.push((u.pts, t));
+            }
+            if u.codec == Codec::Aac {
+                let ch = crate::aac::channels(&u.data);
+                if s.report.aac_channels.last() != Some(&ch) {
+                    s.report.aac_channels.push(ch);
+                }
             }
             s.audio_end = Some(u.pts + u.duration);
         }

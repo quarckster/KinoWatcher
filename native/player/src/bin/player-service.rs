@@ -1,7 +1,8 @@
 //! KinoWatcher's native player as a Luna service (DESIGN.md, step 3).
 //!
 //!   luna://<service>/info                       uid, elevated, version
-//!   luna://<service>/load {url, audio?, startMs?, quality?, bandwidth?, appId?}
+//!   luna://<service>/load {url, audio?, startMs?, quality?, bandwidth?, appId?,
+//!     stereoAs51? (stereo AAC dubs handed to the decoder as 5.1)}
 //!   luna://<service>/play | pause | stop
 //!   luna://<service>/seek {ms}
 //!   luna://<service>/setAudio {index}
@@ -141,6 +142,7 @@ mod service {
                     start: p["startMs"].as_f64().unwrap_or(0.0) / 1000.0,
                     quality: quality(&p["quality"]).unwrap_or(Quality::Auto),
                     bandwidth_hint: p["bandwidth"].as_f64().filter(|b| *b > 0.0),
+                    stereo_as_51: p["stereoAs51"].as_bool().unwrap_or(false),
                 };
                 let app = p["appId"].as_str().unwrap_or(WEB_APP).to_string();
                 if let Some(old) = sv.player.take() {

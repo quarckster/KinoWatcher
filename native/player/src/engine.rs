@@ -16,6 +16,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+use crate::aac;
 use crate::abr::{Abr, Ctx, Download, HlsJs, InFlight, Level, Mpc, MpcParams, Queued};
 use crate::demux::{mp4, ts};
 use crate::fetch::{FetchError, Fetched, Fetcher, Progress};
@@ -41,11 +42,14 @@ pub struct Options {
     pub quality: Quality,
     /// The last session's throughput estimate, bits per second.
     pub bandwidth_hint: Option<f64>,
+    /// Hand stereo AAC frames over as 5.1 (aac.rs), so that switching
+    /// between stereo and 5.1 dubs doesn't reset the decoder.
+    pub stereo_as_51: bool,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { audio: None, start: 0.0, quality: Quality::Auto, bandwidth_hint: None }
+        Options { audio: None, start: 0.0, quality: Quality::Auto, bandwidth_hint: None, stereo_as_51: false }
     }
 }
 
@@ -1053,6 +1057,18 @@ impl Loader {
         }
     }
 
+    /// Audio frames as the sink gets them: stereo AAC as 5.1 if asked.
+    fn lay_out(&self, mut units: Vec<Unit>) -> Vec<Unit> {
+        if self.opts.stereo_as_51 {
+            for u in units.iter_mut().filter(|u| u.codec == Codec::Aac) {
+                if let Some(d) = aac::stereo_as_51(&u.data) {
+                    u.data = d;
+                }
+            }
+        }
+        units
+    }
+
     fn demux_video(&self, level: usize, data: &[u8], near: f64) -> Result<(Vec<Unit>, Vec<Unit>), FetchError> {
         let bad = |e: String| FetchError::Network(format!("demux: {}", e));
         match &self.inits[level] {
@@ -1060,7 +1076,7 @@ impl Loader {
             None => {
                 let v = ts::video_units(data, from_secs(near)).map_err(bad)?;
                 let a = if self.muxed_audio { ts::audio_units(data, from_secs(near)).unwrap_or_default() } else { Vec::new() };
-                Ok((v, a))
+                Ok((v, self.lay_out(a)))
             }
         }
     }
@@ -1136,6 +1152,7 @@ impl Loader {
         self.audio_bits += f.data.len() as f64 * 8.0;
         self.audio_secs += seg.duration;
         let units = ts::audio_units(&f.data, from_secs(seg.start)).map_err(|e| FetchError::Network(format!("demux: {}", e)))?;
+        let units = self.lay_out(units);
         if let Some(u) = units.first() {
             let mut s = self.sh.status();
             if let Some(t) = s.audio_tracks.get_mut(track) {
@@ -1353,6 +1370,29 @@ mod tests {
         // Heard soon: within the audio lead (0.5 s) + a segment download.
         let switched_at = r.audio_tags[first_new].0;
         assert!(switched_at < 4 * SECOND, "{}", switched_at);
+    }
+
+    #[test]
+    fn stereo_dubs_reach_the_sink_as_51_if_asked() {
+        for (opts, opened, fed) in [
+            (Options::default(), 6, vec![6, 2]),
+            (Options { stereo_as_51: true, ..Options::default() }, 6, vec![6]),
+            (Options { audio: Some(1), ..Options::default() }, 2, vec![2, 6]),
+            (Options { audio: Some(1), stereo_as_51: true, ..Options::default() }, 6, vec![6]),
+        ] {
+            let srv = server();
+            let back = if opts.audio == Some(1) { 0 } else { 1 };
+            let (p, sink) = start(&srv, opts.clone(), 4.0);
+            wait(&p, "playing", 10.0, |s| s.state == State::Playing && s.position > 1.0);
+            p.command(Command::SetAudio(back));
+            wait(&p, "the end", 20.0, |s| s.state == State::Ended);
+            p.stop();
+            let r = sink.report();
+            clean(&r);
+            assert!(r.audio_gaps.is_empty(), "{:?}", r.audio_gaps);
+            assert_eq!(r.opened.unwrap().audio.unwrap().channels, opened, "{:?}", opts);
+            assert_eq!(r.aac_channels, fed, "{:?}", opts);
+        }
     }
 
     #[test]

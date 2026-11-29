@@ -1,5 +1,6 @@
-//! Test fixtures: a synthetic HLS title (two HEVC variants in fMP4, two AAC
-//! dubs and one AC3 dub in TS) served by a tiny local HTTP server.
+//! Test fixtures: a synthetic HLS title (two HEVC variants in fMP4, a 5.1
+//! and a stereo AAC dub and one AC3 dub in TS) served by a tiny local HTTP
+//! server.
 
 use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
@@ -11,7 +12,8 @@ use crate::demux::{mp4, ts};
 
 pub const SEGMENTS: usize = 6;
 /// Audio tags: the first payload byte of every frame of each track.
-pub const TAGS: [u8; 3] = [0xa0, 0xa1, 0xa2];
+/// (The stereo track's tag opens a channel pair element: 0x21.)
+pub const TAGS: [u8; 3] = [0xa0, 0x21, 0xa2];
 
 const AAC_FRAMES: usize = 94; // 94 × 1024 / 48 kHz = 2.0053 s
 const AC3_FRAMES: usize = 63; // 63 × 1536 / 48 kHz = 2.016 s
@@ -52,6 +54,12 @@ fn audio_segment(track: usize, k: usize) -> Vec<u8> {
     } else {
         let mut f = ts::build::adts(64, tag);
         f[7] = tag;
+        if track == 1 {
+            // Stereo: a channel pair element, then ID_END.
+            f[3] = (f[3] & 0x3f) | (2 << 6);
+            f[2] &= !1;
+            f[63] = 0xe0;
+        }
         (AAC_FRAMES, 1024, f)
     };
     // One PES per 4 frames, PTS continuous across segments.
