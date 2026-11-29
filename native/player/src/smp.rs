@@ -68,6 +68,9 @@ extern "C" {
     fn cxx_delete(p: *mut c_void);
 }
 
+/// Most video bytes queued in the pipeline ahead of the position.
+const VIDEO_QUEUE_MAX: usize = 6 << 20;
+
 /// LG's header declares the class as 76 + 8 + 4096 bytes of padding.
 const SF_SIZE: usize = 8192;
 
@@ -81,6 +84,7 @@ const APPSTATE_FOREGROUND: c_int = 1;
 const PLAYSTATE_UNLOADED: c_int = 0;
 const PLAYSTATE_LOADED: c_int = 1;
 const PLAYSTATE_PLAYING: c_int = 2;
+const PLAYSTATE_PAUSED: c_int = 3;
 
 #[link(name = "AcbAPI")]
 extern "C" {
@@ -103,6 +107,22 @@ extern "C" fn on_acb(_acb: c_long, _task: c_long, event: c_long, _app: c_long, _
 
 // ---------------------------------------------------------------- events
 
+/// Counters for diagnostics (shared with whoever holds `SmpSink::stats`).
+#[derive(Default)]
+pub struct SmpStats {
+    pub video: AtomicU64,
+    pub audio: AtomicU64,
+    pub full: AtomicU64,
+    pub dropped_audio: AtomicU64,
+    pub frames: AtomicU64,
+    /// Latest FRAMEREADY pts as fed (before adding the base), -1 if none.
+    pub frame_pts: AtomicI64,
+    pub last_reply: Mutex<String>,
+    pub flow: AtomicU64,
+    /// getCurrentPlaytime's raw value, last read.
+    pub playtime: AtomicI64,
+}
+
 /// State the pipeline's callback thread shares with the sink.
 struct Events {
     api: *mut c_void,
@@ -116,6 +136,11 @@ struct Events {
     frame_at: Mutex<Instant>,
     errors: Mutex<Vec<String>>,
     verbose: bool,
+    stats: std::sync::Arc<SmpStats>,
+    /// Seek here once loaded (ms; 0: none).
+    start_ms: i64,
+    /// A seek is in progress: feeding waits for SEEKDONE.
+    seeking: AtomicBool,
 }
 
 unsafe impl Send for Events {}
@@ -149,10 +174,21 @@ extern "C" fn on_event(t: c_int, num: i64, s: *const c_char, data: *mut c_void) 
         0x0 => {
             ev.frames.fetch_add(1, Ordering::Relaxed);
             ev.frame_pts.store(num, Ordering::SeqCst);
+            ev.stats.frames.fetch_add(1, Ordering::Relaxed);
+            ev.stats.frame_pts.store(num, Ordering::Relaxed);
             *ev.frame_at.lock().unwrap() = Instant::now();
             return;
         }
-        0x26 | 0x27 | 0x2c | 0x2e | 0x2f => return, // flow control, frame counts
+        0x26 | 0x27 | 0x2c | 0x2d | 0x2e | 0x2f => {
+            // Flow control and frame counts: log the first few of each.
+            if ev.verbose {
+                let n = ev.stats.flow.fetch_add(1, Ordering::Relaxed);
+                if n < 12 {
+                    eprintln!("smp: flow event {:#x} {} {}", t, num, text);
+                }
+            }
+            return;
+        }
         _ => {}
     }
     if ev.verbose {
@@ -164,7 +200,21 @@ extern "C" fn on_event(t: c_int, num: i64, s: *const c_char, data: *mut c_void) 
             let mut task: c_long = 0;
             AcbAPI_setSinkType(ev.acb, SINK_TYPE_MAIN);
             AcbAPI_setState(ev.acb, APPSTATE_FOREGROUND, PLAYSTATE_LOADED, &mut task);
+            // Start at the target (Seek is refused before the load completes).
+            if ev.start_ms > 0 {
+                let ms = CString::new(ev.start_ms.to_string()).unwrap();
+                ev.seeking.store(true, Ordering::SeqCst);
+                let ok = sf_seek(ev.api, ms.as_ptr());
+                if !ok {
+                    ev.seeking.store(false, Ordering::SeqCst);
+                }
+                if ev.verbose {
+                    eprintln!("smp: seek to start {} ms: {}", ev.start_ms, ok);
+                }
+            }
             sf_play(ev.api);
+            // Without "playing" ACB doesn't grant the video path: no frames.
+            AcbAPI_setState(ev.acb, APPSTATE_FOREGROUND, PLAYSTATE_PLAYING, &mut task);
             ev.loaded.store(true, Ordering::SeqCst);
         },
         0x4 => {
@@ -178,6 +228,7 @@ extern "C" fn on_event(t: c_int, num: i64, s: *const c_char, data: *mut c_void) 
                 unsafe { AcbAPI_setMediaVideoData(ev.acb, c.as_ptr(), &mut task) };
             }
         }
+        0x19 => ev.seeking.store(false, Ordering::SeqCst),
         0x1c => ev.eos.store(true, Ordering::SeqCst),
         0x12 | 0x13 => ev.errors.lock().unwrap().push(format!("{} {}", num, text)),
         _ => {}
@@ -193,8 +244,25 @@ pub struct SmpSink {
     acb: c_long,
     events: Option<Box<Events>>,
     paused: bool,
-    playing_marked: bool,
     verbose: bool,
+    stats: std::sync::Arc<SmpStats>,
+    /// How a start position > 0 is handled ($SMP_START_MODE): "seek" (the
+    /// default) seeks right after loading, so the clock starts at the
+    /// target, where there is audio; "abs" starts at the first video frame
+    /// (the segment's start, which may have no audio: playback stalls);
+    /// "rebase" feeds timestamps relative to the first video unit.
+    mode: String,
+    start: Ns,
+    base: Option<Ns>,
+    /// $SMP_PTS=dts: feed video decode times (as the probe did).
+    dts_mode: bool,
+    /// Fed data, kept alive until played: the pipeline reads it after Feed
+    /// returns. (pts, bytes)
+    held: std::collections::VecDeque<(Ns, Vec<u8>, bool)>,
+    held_bytes: usize,
+    error_since: Option<Instant>,
+    /// When the last seek (or load, which may seek) was issued.
+    seek_at: Instant,
 }
 
 unsafe impl Send for SmpSink {}
@@ -202,7 +270,28 @@ unsafe impl Send for SmpSink {}
 impl SmpSink {
     /// A pipeline playing for `app_id` (the foreground app).
     pub fn new(app_id: &str, verbose: bool) -> SmpSink {
-        SmpSink { app_id: app_id.into(), obj: vec![0u64; SF_SIZE / 8].into_boxed_slice(), created: false, acb: 0, events: None, paused: false, playing_marked: false, verbose }
+        SmpSink {
+            app_id: app_id.into(),
+            obj: vec![0u64; SF_SIZE / 8].into_boxed_slice(),
+            created: false,
+            acb: 0,
+            events: None,
+            paused: false,
+            verbose,
+            stats: std::sync::Arc::new(SmpStats { frame_pts: AtomicI64::new(-1), ..SmpStats::default() }),
+            mode: std::env::var("SMP_START_MODE").unwrap_or_else(|_| "seek".into()),
+            start: 0,
+            base: None,
+            dts_mode: std::env::var("SMP_PTS").map(|v| v == "dts").unwrap_or(false),
+            held: std::collections::VecDeque::new(),
+            held_bytes: 0,
+            error_since: None,
+            seek_at: Instant::now(),
+        }
+    }
+
+    pub fn stats(&self) -> std::sync::Arc<SmpStats> {
+        self.stats.clone()
     }
 
     fn api(&mut self) -> *mut c_void {
@@ -320,6 +409,9 @@ impl Sink for SmpSink {
                 frame_at: Mutex::new(Instant::now()),
                 errors: Mutex::new(Vec::new()),
                 verbose: self.verbose,
+                stats: self.stats.clone(),
+                start_ms: if self.mode == "seek" { info.start / 1_000_000 } else { 0 },
+                seeking: AtomicBool::new(false),
             });
             let payload = CString::new(self.payload(info)).unwrap();
             if self.verbose {
@@ -332,9 +424,11 @@ impl Sink for SmpSink {
             }
             let mut task: c_long = 0;
             AcbAPI_setDisplayWindow(acb, 0, 0, 1920, 1080, true, &mut task);
+            self.start = info.start;
+            self.base = if self.mode == "rebase" { None } else { Some(0) };
         }
         self.paused = false;
-        self.playing_marked = false;
+        self.seek_at = Instant::now();
         Ok(())
     }
 
@@ -342,11 +436,60 @@ impl Sink for SmpSink {
         if let Some(e) = self.events.as_ref().and_then(|e| e.errors.lock().unwrap().pop()) {
             return Err(format!("pipeline error {}", e));
         }
+        if let Some(e) = self.events.as_ref() {
+            // Wait for SEEKDONE, but not forever.
+            if e.seeking.load(Ordering::SeqCst) {
+                if self.seek_at.elapsed().as_secs() < 3 {
+                    return Ok(Feed::Full);
+                }
+                e.seeking.store(false, Ordering::SeqCst);
+            }
+        }
+        let base = match self.base {
+            Some(b) => b,
+            None if u.codec.is_video() => {
+                let b = u.dts.min(u.pts);
+                self.base = Some(b);
+                if self.verbose {
+                    eprintln!("smp: timestamps relative to {:.3} s", b as f64 / 1e9);
+                }
+                b
+            }
+            None => {
+                // Audio before the first video unit: nothing to sync it to.
+                self.stats.dropped_audio.fetch_add(1, Ordering::Relaxed);
+                return Ok(Feed::Ok);
+            }
+        };
+        if !u.codec.is_video() && u.pts < base {
+            self.stats.dropped_audio.fetch_add(1, Ordering::Relaxed);
+            return Ok(Feed::Ok);
+        }
+        // Keep the pipeline's video queue under ~6 MB: at its 8 MB limit it
+        // answers BufferFull and pauses itself for seconds.
+        let pos = self.position();
+        if u.codec.is_video() {
+            let ahead: usize = self.held.iter().filter(|h| h.2 && pos.map(|p| h.0 > p).unwrap_or(true)).map(|h| h.1.len()).sum();
+            if ahead + u.data.len() > VIDEO_QUEUE_MAX && ahead > 0 {
+                return Ok(Feed::Full);
+            }
+        }
+        // Release what has played (with margin), and never hold > 64 MB.
+        let played = pos.map(|p| p - 5 * SECOND);
+        while let Some((t, d, _)) = self.held.front() {
+            if played.map(|p| *t < p).unwrap_or(false) || self.held_bytes > 64 << 20 {
+                self.held_bytes -= d.len();
+                self.held.pop_front();
+            } else {
+                break;
+            }
+        }
+        let data = u.data.clone();
         let payload = format!(
             "{{\"bufferAddr\":\"{:p}\",\"bufferSize\":{},\"pts\":{},\"esData\":{}}}",
-            u.data.as_ptr(),
+            data.as_ptr(),
             u.data.len(),
-            u.pts.max(0),
+            (if self.dts_mode && u.codec.is_video() { u.dts } else { u.pts } - base).max(0),
             if u.codec.is_video() { 1 } else { 2 }
         );
         let c = CString::new(payload).unwrap();
@@ -359,21 +502,41 @@ impl Sink for SmpSink {
             }
             text
         };
-        if !self.playing_marked && self.events.as_ref().map(|e| e.loaded.load(Ordering::SeqCst)).unwrap_or(false) {
-            let mut task: c_long = 0;
-            unsafe { AcbAPI_setState(self.acb, APPSTATE_FOREGROUND, PLAYSTATE_PLAYING, &mut task) };
-            self.playing_marked = true;
+        self.held_bytes += data.len();
+        self.held.push_back((u.pts, data, u.codec.is_video()));
+        if !reply.contains("Error") && !reply.contains("error") {
+            self.error_since = None;
         }
         if reply.contains("Ok") {
+            if u.codec.is_video() { &self.stats.video } else { &self.stats.audio }.fetch_add(1, Ordering::Relaxed);
             Ok(Feed::Ok)
         } else if reply.contains("BufferFull") {
+            self.stats.full.fetch_add(1, Ordering::Relaxed);
+            *self.stats.last_reply.lock().unwrap() = reply;
             Ok(Feed::Full)
         } else {
-            Err(format!("feed: {}", reply))
+            // Transient around state changes: retry for a while.
+            let since = *self.error_since.get_or_insert_with(Instant::now);
+            if since.elapsed().as_secs() >= 3 {
+                return Err(format!("feed: {}", reply));
+            }
+            *self.stats.last_reply.lock().unwrap() = reply;
+            self.stats.full.fetch_add(1, Ordering::Relaxed);
+            Ok(Feed::Full)
         }
     }
 
     fn position(&mut self) -> Option<Ns> {
+        if !self.created {
+            return None;
+        }
+        // getCurrentPlaytime: the media time on screen, ns ("queryPosition"
+        // in the load payload); 0 until playback starts.
+        let raw = unsafe { sf_current_playtime(self.api()) };
+        self.stats.playtime.store(raw, Ordering::Relaxed);
+        if raw > 0 {
+            return Some(raw + self.base.unwrap_or(0));
+        }
         let e = self.events.as_ref()?;
         let pts = e.frame_pts.load(Ordering::SeqCst);
         if pts < 0 {
@@ -381,29 +544,51 @@ impl Sink for SmpSink {
         }
         // Between FRAMEREADY events the clock runs on (up to half a second).
         let since = if self.paused { 0 } else { (e.frame_at.lock().unwrap().elapsed().as_nanos() as Ns).min(SECOND / 2) };
-        Some(pts + since)
+        Some(pts + since + self.base.unwrap_or(0))
     }
 
     fn seek(&mut self, to: Ns) -> Result<(), String> {
-        let ms = CString::new((to.max(0) / 1_000_000).to_string()).unwrap();
+        // Keep held data alive (the pipeline may still be reading it while it
+        // flushes) but stop counting it as queued.
+        for h in self.held.iter_mut() {
+            h.2 = false;
+        }
+        let rel = to - self.base.unwrap_or(0);
+        if rel < 0 {
+            return Err("seek before the first timestamp fed (rebase mode)".into());
+        }
+        let ms = CString::new((rel / 1_000_000).to_string()).unwrap();
         if let Some(e) = &self.events {
             e.frame_pts.store(-1, Ordering::SeqCst);
             e.eos.store(false, Ordering::SeqCst);
+            e.seeking.store(true, Ordering::SeqCst);
         }
+        self.seek_at = Instant::now();
         if unsafe { sf_seek(self.api(), ms.as_ptr()) } {
             Ok(())
         } else {
+            if let Some(e) = &self.events {
+                e.seeking.store(false, Ordering::SeqCst);
+            }
             Err("Seek failed".into())
         }
     }
 
     fn pause(&mut self) {
-        unsafe { sf_pause(self.api()) };
+        unsafe {
+            sf_pause(self.api());
+            let mut task: c_long = 0;
+            AcbAPI_setState(self.acb, APPSTATE_FOREGROUND, PLAYSTATE_PAUSED, &mut task);
+        }
         self.paused = true;
     }
 
     fn play(&mut self) {
-        unsafe { sf_play(self.api()) };
+        unsafe {
+            sf_play(self.api());
+            let mut task: c_long = 0;
+            AcbAPI_setState(self.acb, APPSTATE_FOREGROUND, PLAYSTATE_PLAYING, &mut task);
+        }
         self.paused = false;
         if let Some(e) = &self.events {
             *e.frame_at.lock().unwrap() = Instant::now();

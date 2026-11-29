@@ -62,6 +62,10 @@ pub struct Config {
     /// Seconds of audio handed to the sink ahead of the position (a dub
     /// change is heard after at most this long).
     pub audio_lead: f64,
+    /// Seconds of video and audio handed over while the position isn't
+    /// moving (start, after a seek or pause, a stall): LG's pipeline only
+    /// (re)starts with a deeper queue than it needs to keep playing.
+    pub start_lead: f64,
     pub max_buffer_secs: f64,
     pub max_buffer_bytes: usize,
     /// The panel's height: never fetch larger variants.
@@ -71,7 +75,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        Config { video_lead: 3.0, audio_lead: 1.0, max_buffer_secs: 600.0, max_buffer_bytes: 96 << 20, max_height: 2160, abr: AbrKind::Mpc }
+        Config { video_lead: 3.0, audio_lead: 1.0, start_lead: 10.0, max_buffer_secs: 600.0, max_buffer_bytes: 96 << 20, max_height: 2160, abr: AbrKind::Mpc }
     }
 }
 
@@ -345,18 +349,21 @@ impl Drop for Player {
 
 // ------------------------------------------------------------------ feeder
 
-/// The next unit due: the earlier of video (by decode time, up to
-/// `video_lead` ahead) and audio (up to `audio_lead` ahead).
-fn pick(i: &mut Inner, cfg: &Config) -> Option<Unit> {
+/// The next unit of one stream if it's due: video by decode time up to
+/// `video_lead` ahead, audio up to `audio_lead` ahead.
+fn pick(i: &mut Inner, cfg: &Config, starting: bool, video: bool) -> Option<Unit> {
     let base = i.pos();
-    let v = i.video.front().and_then(|s| s.units.front()).filter(|u| u.dts <= base + from_secs(cfg.video_lead)).map(|u| u.dts);
-    let a = i.audio.front().and_then(|s| s.units.front()).filter(|u| u.pts <= base + from_secs(cfg.audio_lead)).map(|u| u.pts);
-    let video = match (v, a) {
-        (Some(v), Some(a)) => v <= a,
-        (Some(_), None) => true,
-        (None, Some(_)) => false,
-        (None, None) => return None,
+    let lead = match (video, starting) {
+        (true, true) => cfg.video_lead.max(cfg.start_lead),
+        (true, false) => cfg.video_lead,
+        (false, true) => cfg.audio_lead.max(cfg.start_lead),
+        (false, false) => cfg.audio_lead,
     };
+    let queue = if video { &i.video } else { &i.audio };
+    let t = queue.front().and_then(|s| s.units.front()).map(|u| if video { u.dts } else { u.pts })?;
+    if t > base + from_secs(lead) {
+        return None;
+    }
     let queue = if video { &mut i.video } else { &mut i.audio };
     let seg = queue.front_mut().unwrap();
     let first = !seg.started;
@@ -386,10 +393,15 @@ fn feeder(sh: Arc<Shared>, mut sink: Box<dyn Sink>, cfg: Config) {
     let mut opened = false;
     let mut paused = false;
     let mut ended = false;
-    let mut pending: Option<(u64, Unit)> = None;
+    // The next unit of each stream, taken from the queue but not yet
+    // accepted by the sink: (generation, unit). Video and audio go in time
+    // order, but one held back (sink full) doesn't block the other.
+    let mut pending: [Option<(u64, Unit)>; 2] = [None, None];
     let mut last_status = Instant::now() - Duration::from_secs(1);
     let mut last_pos: Option<(Ns, Instant)> = None;
     let mut stalled = false;
+    // When the position last moved (for the start lead).
+    let mut moved: Option<(Ns, Instant)> = None;
     loop {
         let (cmds, stop) = {
             let mut i = sh.lock();
@@ -408,7 +420,7 @@ fn feeder(sh: Arc<Shared>, mut sink: Box<dyn Sink>, cfg: Config) {
                     opened = true;
                 }
                 FeedCmd::Seek(t) => {
-                    pending = None;
+                    pending = [None, None];
                     ended = false;
                     last_pos = None;
                     if let Err(e) = sink.seek(t) {
@@ -426,6 +438,12 @@ fn feeder(sh: Arc<Shared>, mut sink: Box<dyn Sink>, cfg: Config) {
             }
         }
         let pos = if opened { sink.position() } else { None };
+        match (pos, moved) {
+            (Some(p), Some((q, _))) if p == q => {}
+            (Some(p), _) => moved = Some((p, Instant::now())),
+            (None, _) => moved = None,
+        }
+        let starting = !paused && moved.map(|(_, t)| t.elapsed() > Duration::from_millis(300)).unwrap_or(true);
         let mut fed = false;
         let mut full = false;
         if opened {
@@ -433,13 +451,15 @@ fn feeder(sh: Arc<Shared>, mut sink: Box<dyn Sink>, cfg: Config) {
             {
                 let mut i = sh.lock();
                 i.position = pos;
-                if pending.as_ref().map(|p| p.0 != i.gen).unwrap_or(false) {
-                    pending = None;
+                for (k, video) in [(0, true), (1, false)] {
+                    if pending[k].as_ref().map(|p| p.0 != i.gen).unwrap_or(false) {
+                        pending[k] = None;
+                    }
+                    if pending[k].is_none() {
+                        pending[k] = pick(&mut i, &cfg, starting, video).map(|u| (i.gen, u));
+                    }
                 }
-                if pending.is_none() {
-                    pending = pick(&mut i, &cfg).map(|u| (i.gen, u));
-                }
-                if pending.is_none() && !i.eos_sent && i.video_done && i.video.is_empty() && (!i.has_audio || (i.audio_done && i.audio.is_empty())) {
+                if pending.iter().all(|p| p.is_none()) && !i.eos_sent && i.video_done && i.video.is_empty() && (!i.has_audio || (i.audio_done && i.audio.is_empty())) {
                     i.eos_sent = true;
                     send_eos = true;
                 }
@@ -447,14 +467,27 @@ fn feeder(sh: Arc<Shared>, mut sink: Box<dyn Sink>, cfg: Config) {
             if send_eos {
                 sink.end_of_stream();
             }
-            if let Some((g, u)) = pending.take() {
+            // Earlier one first; if the sink refuses it, try the other.
+            let time = |p: &Option<(u64, Unit)>| p.as_ref().map(|(_, u)| if u.codec.is_video() { u.dts } else { u.pts });
+            let order = match (time(&pending[0]), time(&pending[1])) {
+                (Some(v), Some(a)) if a < v => [1, 0],
+                _ => [0, 1],
+            };
+            for k in order {
+                let Some((g, u)) = pending[k].take() else { continue };
                 match sink.feed(&u) {
-                    Ok(Feed::Ok) => fed = true,
+                    Ok(Feed::Ok) => {
+                        fed = true;
+                        break;
+                    }
                     Ok(Feed::Full) => {
-                        pending = Some((g, u));
+                        pending[k] = Some((g, u));
                         full = true;
                     }
-                    Err(e) => sh.fail(format!("feed: {}", e), false),
+                    Err(e) => {
+                        sh.fail(format!("feed: {}", e), false);
+                        break;
+                    }
                 }
             }
             if !ended && sink.ended() {
@@ -1014,6 +1047,18 @@ impl Loader {
                         duration,
                     });
                     let (video, audio) = self.demux_video(level, &f.data, near)?;
+                    if std::env::var_os("PLAYER_LOG").is_some() {
+                        eprintln!(
+                            "player: segment {} at {:.1} s: level {} ({}p), {:.2} MB in {:.2} s, buffer {:.1} s",
+                            seq,
+                            near,
+                            level,
+                            self.levels[level].height,
+                            f.data.len() as f64 / 1e6,
+                            (f.ttfb + f.transfer).as_secs_f64(),
+                            buffer
+                        );
+                    }
                     self.next_video = seq + 1;
                     self.last_level = Some(level);
                     let n = self.timeline().segments.len();
@@ -1166,7 +1211,7 @@ mod tests {
 
     fn start(srv: &Server, opts: Options, speed: f64) -> (Player, MockSink) {
         let sink = MockSink::new(speed);
-        let cfg = Config { video_lead: 1.0, audio_lead: 0.5, ..Config::default() };
+        let cfg = Config { video_lead: 1.0, audio_lead: 0.5, start_lead: 2.0, ..Config::default() };
         (Player::start(&srv.url("/master.m3u8"), opts, cfg, Box::new(sink.clone())), sink)
     }
 

@@ -74,6 +74,8 @@ fn main() {
             "--sink" => sink_kind = v(),
             "--app-id" => app_id = v(),
             "-v" => verbose = true,
+            "--video-lead" => cfg.video_lead = v().parse().unwrap(),
+            "--audio-lead" => cfg.audio_lead = v().parse().unwrap(),
             "--at" => {
                 let s = v();
                 let (t, c) = s.split_once(':').expect("T:CMD");
@@ -84,13 +86,38 @@ fn main() {
     }
     at.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap());
     let sink = MockSink::new(speed);
+    #[cfg(target_arch = "arm")]
+    let mut smp_stats = None;
     let player = match sink_kind.as_str() {
         "mock" => Player::start(&url, opts, cfg, Box::new(sink.clone())),
         #[cfg(target_arch = "arm")]
-        "smp" => Player::start(&url, opts, cfg, Box::new(player::smp::SmpSink::new(&app_id, verbose))),
+        "smp" => {
+            let s = player::smp::SmpSink::new(&app_id, verbose);
+            smp_stats = Some(s.stats());
+            Player::start(&url, opts, cfg, Box::new(s))
+        }
         other => panic!("unknown sink {} (mock{})", other, if cfg!(target_arch = "arm") { ", smp" } else { "" }),
     };
     let _ = (&app_id, verbose);
+    #[allow(unused_mut)]
+    let mut sink_line = || -> String {
+        #[cfg(target_arch = "arm")]
+        if let Some(st) = &smp_stats {
+            use std::sync::atomic::Ordering::Relaxed;
+            return format!(
+                "smp fed {} v / {} a (dropped {} a), full {}, frames {} at {:.3}, playtime {}",
+                st.video.load(Relaxed),
+                st.audio.load(Relaxed),
+                st.dropped_audio.load(Relaxed),
+                st.full.load(Relaxed),
+                st.frames.load(Relaxed),
+                st.frame_pts.load(Relaxed) as f64 / 1e9,
+                st.playtime.load(Relaxed)
+            );
+        }
+        let r = sink.report();
+        format!("fed {} v / {} a, {:.1} MB", r.video_units, r.audio_units, r.bytes as f64 / 1e6)
+    };
     let start = Instant::now();
     let mut next_print = 0.0;
     let mut first = true;
@@ -112,9 +139,8 @@ fn main() {
         }
         if t >= next_print {
             next_print += 1.0;
-            let r = sink.report();
             println!(
-                "{:6.1}s {:<9} pos {:7.1} buf {:6.1}s {:>5} bw {:6.1} Mbps audio #{} {:?} | fed {} v / {} a, {:.1} MB",
+                "{:6.1}s {:<9} pos {:7.1} buf {:6.1}s {:>5} bw {:6.1} Mbps audio #{} {:?} | {}",
                 t,
                 format!("{:?}", s.state),
                 s.position,
@@ -123,9 +149,7 @@ fn main() {
                 s.bandwidth / 1e6,
                 s.audio,
                 s.audio_tracks.get(s.audio).and_then(|a| a.codec),
-                r.video_units,
-                r.audio_units,
-                r.bytes as f64 / 1e6
+                sink_line()
             );
         }
         if matches!(s.state, State::Ended | State::Error) || t >= run_for {

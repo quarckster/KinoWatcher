@@ -341,7 +341,8 @@ impl Abr for Mpc {
         let rate = if f.transfer > 0.2 && f.bytes > 0 { f.bytes as f64 * 8.0 / f.transfer } else { self.est.robust()? };
         let total = f.total.map(|t| t as f64).unwrap_or_else(|| self.sizes.bytes(&ctx.levels[f.level], f.duration));
         let remaining = (total - f.bytes as f64).max(0.0) * 8.0 / rate + if f.transfer > 0.0 { 0.0 } else { self.est.ttfb() };
-        let slack = ctx.buffer - 1.0;
+        // At the start, a few seconds of waiting are fine.
+        let slack = if ctx.starting { 3.0 } else { ctx.buffer - 1.0 };
         if remaining <= slack {
             return None;
         }
