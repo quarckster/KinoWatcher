@@ -2,6 +2,7 @@
 //! adaptive bitrate, independent of the TV's media pipeline (see
 //! native/DESIGN.md).
 
+pub mod aac;
 pub mod abr;
 pub mod demux;
 pub mod engine;
