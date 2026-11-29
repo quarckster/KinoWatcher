@@ -8,6 +8,7 @@ import { loadDeviceSettings, renameDevice, saveDeviceSettings, selectedId, EDITA
 import { SPEED_LOCATIONS, testLocation } from "../api/speedtest";
 import { SECTIONS } from "./sections";
 import { nativeHlsSupported } from "../player/player";
+import { serviceKnown } from "../player/service";
 import {
   ACCENTS, CONTROLS_TIMEOUTS, ENGINES, PLAYER_TOGGLES, QUALITIES, STREAM_TYPES, SUB_BACKGROUNDS, SUB_COLORS, SUB_SIZES,
   START_SCREENS, accentSetting, applyAccent, startScreenSetting, applySubtitleStyle, engineSetting, hiddenSections, qualitySetting, setSectionHidden, setSetting,
@@ -73,7 +74,7 @@ function sectionTitle(text: string, sub = ""): HTMLElement {
 
 function settingsScreen(onLogout: () => void): Screen {
   // ---- player (this TV) ----
-  const engineNow = () => engineSetting() || (nativeHlsSupported() ? "native" : "hlsjs");
+  const engineNow = () => engineSetting() || (serviceKnown() ? "service" : nativeHlsSupported() ? "native" : "hlsjs");
   const player: HTMLElement[] = [
     choiceRow(t("player"), t("player"), ENGINES, engineNow, (v) => setSetting("engine", v)),
     choiceRow(t("set_stream_type"), t("set_stream_type"), STREAM_TYPES, streamTypeSetting, (v) => setSetting("stream_type", v)),

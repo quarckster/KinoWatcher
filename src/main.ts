@@ -19,6 +19,7 @@ import { openBookmarks, openHistory, openWatching } from "./screens/library";
 import { AuthExpired, clearTokens, hasTokens, isTokenExpired, refreshToken } from "./api/auth";
 import { api, clearCache, notifyDevice, setAuthExpiredHandler } from "./api/client";
 import { logCapabilities } from "./player/player";
+import { serviceAvailable } from "./player/service";
 import { clearUser, loadUser } from "./api/user";
 import { initRouter, push, reset } from "./ui/router";
 import { toast } from "./ui/toast";
@@ -91,6 +92,8 @@ async function start(): Promise<void> {
     showActivation(afterLogin);
   });
   logCapabilities();
+  // Check (and on first run elevate) the native player early, off the start path.
+  serviceAvailable();
   if (!hasTokens()) return showActivation(afterLogin);
   if (isTokenExpired()) {
     try {

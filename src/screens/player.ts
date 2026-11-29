@@ -15,6 +15,7 @@ import { buildPlaylist, ensureLinks, episodeLabel, getItem, isSerial, resumeTime
 import { introSegments, type Segments } from "../api/intro";
 import { WatchReporter } from "../api/watching";
 import { nativeHlsSupported, Player, type Engine, type TrackInfo } from "../player/player";
+import { serviceAvailable } from "../player/service";
 import { controlsTimeoutMs, engineSetting, qualityHeight, qualitySetting, setSetting, streamTypeSetting, toggleOn } from "../settings";
 import { findRemembered, forcedTrack, loadMemory, normalise, occurrence, saveMemory } from "../player/memory";
 import { loadSubtitleAsVtt } from "../player/subtitles";
@@ -56,10 +57,20 @@ export function startLive(title: string, url: string): void {
   push(playerScreen({ id: 0, title }, [ep], 0, { trailerUrl: url, label: i18n.t("live") }));
 }
 
-function defaultEngine(): Engine {
+/** The engine without the native player service. */
+function fallbackEngine(): Engine {
   const saved = engineSetting();
-  if (saved) return saved;
+  if (saved && saved !== "service") return saved;
   return nativeHlsSupported() ? "native" : "hlsjs";
+}
+
+/** The chosen engine; unless another was chosen, the native player when it can run here. */
+function defaultEngine(): Engine {
+  return engineSetting() || "service";
+}
+
+function engineLabel(e: Engine): string {
+  return e === "hlsjs" ? "hls.js" : e === "service" ? "KinoWatcher" : i18n.t("builtin");
 }
 
 /** "audio2:01. Дубляж (rus)" → "Дубляж (rus)". */
@@ -148,7 +159,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     const ms = controlsTimeoutMs(); // Settings: 2–20 s, or 0 = never
     if (!ms) return;
     hideTimer = window.setTimeout(() => {
-      if (hasLayer() || video.paused) return armHide();
+      if (hasLayer() || player.media.paused) return armHide();
       hideControls();
     }, ms);
   };
@@ -177,16 +188,16 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   };
 
   // ---- timeline ----
-  const duration = () => (isFinite(video.duration) && video.duration > 0 ? video.duration : ep.duration);
+  const duration = () => (isFinite(player.media.duration) && player.media.duration > 0 ? player.media.duration : ep.duration);
   const updateTimeline = () => {
     const d = duration();
-    const t = pendingSeek !== null ? pendingSeek : video.currentTime;
+    const t = pendingSeek !== null ? pendingSeek : player.media.currentTime;
     pos.textContent = fmtTime(t);
     dur.textContent = toggleOn("remaining_time") ? "−" + fmtTime(d - t) : fmtTime(d);
     const pct = d > 0 ? (100 * t) / d : 0;
     played.style.width = pct + "%";
     thumb.style.left = pct + "%";
-    const b = video.buffered;
+    const b = player.media.buffered;
     if (b.length && d > 0) buffered.style.width = (100 * b.end(b.length - 1)) / d + "%";
     seekbar.classList.toggle("pending", pendingSeek !== null);
   };
@@ -194,7 +205,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
 
   const seekBy = (delta: number) => {
     const d = duration();
-    const base = pendingSeek !== null ? pendingSeek : video.currentTime;
+    const base = pendingSeek !== null ? pendingSeek : player.media.currentTime;
     pendingSeek = Math.max(0, Math.min(d > 1 ? d - 1 : base + delta, base + delta));
     updateTimeline();
     if (!visible) flash((delta > 0 ? "» " : "« ") + fmtTime(pendingSeek) + " / " + fmtTime(d));
@@ -230,9 +241,9 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     subsPill.style.display = hasSubs ? "" : "none";
     const s = st.filter((t) => t.active)[0];
     subsPill.textContent = i18n.t("subtitles_x", { v: s ? prettyTrack(s.label) : externalActive >= 0 ? ep.subtitles[externalActive].lang || i18n.t("subs_on") : i18n.t("subs_off") });
-    enginePill.textContent = i18n.t("player_x", { v: engine === "hlsjs" ? "hls.js" : i18n.t("builtin") });
+    enginePill.textContent = i18n.t("player_x", { v: engineLabel(engine) });
     playBtn.innerHTML = "";
-    playBtn.appendChild(icon(video.paused ? "play" : "pause"));
+    playBtn.appendChild(icon(player.media.paused ? "play" : "pause"));
     prevBtn.style.display = idx > 0 && !trailer ? "" : "none";
     nextBtn.style.display = idx < playlist.length - 1 && !trailer ? "" : "none";
   };
@@ -281,7 +292,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   let typeOverride: StreamType | null = null;
   const recover = async (msg: string) => {
     recoveryStep++;
-    const t = video.currentTime > 1 ? video.currentTime : resumeTime(ep);
+    const t = player.media.currentTime > 1 ? player.media.currentTime : resumeTime(ep);
     if (recoveryStep === 1) {
       log("Playback failed (" + msg + "), fetching fresh links", "warn");
       try {
@@ -304,6 +315,14 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       return;
     }
     if (!stopped) startEpisode(t);
+  };
+  // The native player failed (not expired links): carry on with hls.js.
+  player.onEngineFailed = (msg) => {
+    if (stopped) return;
+    toast(i18n.t("native_failed", { e: msg }), "error", 5000);
+    engine = "hlsjs";
+    const t = player.media.currentTime;
+    startEpisode(t > 1 ? t : resumeTime(ep));
   };
   player.onFatal = (msg) => {
     if (!trailer && !stopped && recoveryStep < 2) {
@@ -368,16 +387,17 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     pickOption(i18n.t("quality"), options, sel, (id) => player.setLevel(id));
   };
 
-  const pickEngine = () => {
+  const pickEngine = async () => {
     const options: Option<Engine>[] = [
       { label: i18n.t("engine_native"), sub: i18n.t("engine_native_short"), value: "native" },
       { label: "hls.js", sub: i18n.t("engine_hlsjs_short"), value: "hlsjs" },
     ];
-    pickOption(i18n.t("player"), options, engine === "native" ? 0 : 1, (e) => {
+    if (await serviceAvailable()) options.unshift({ label: i18n.t("engine_service"), sub: i18n.t("engine_service_short"), value: "service" });
+    pickOption(i18n.t("player"), options, Math.max(0, options.map((o) => o.value).indexOf(engine)), (e) => {
       if (e === engine) return;
       engine = e;
       setSetting("engine", e);
-      const t = video.currentTime;
+      const t = player.media.currentTime;
       startEpisode(t > 0 ? t : resumeTime(ep));
     });
   };
@@ -410,14 +430,14 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   const tick = () => {
     if (stopped) return;
     if (visible) updateTimeline();
-    const t = video.currentTime;
+    const t = player.media.currentTime;
     const d = duration();
     if (segs) {
       const intro = segs.intro;
       const outro = segs.outro;
       const inIntro = !!intro && t >= intro.start && t < intro.end - 1;
       const inOutro = !!outro && t >= outro.start && t < d - 1 && idx < playlist.length - 1;
-      if (inIntro && skipIntro && !introSkipped && !video.paused) {
+      if (inIntro && skipIntro && !introSkipped && !player.media.paused) {
         introSkipped = true;
         player.seekTo((intro as any).end);
         toast(i18n.t("intro_skipped"));
@@ -426,11 +446,11 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       else hideSkip();
     }
     // HLS streams don't always reach "ended" (Android app: end = duration - 1 s).
-    if (!ended && !video.paused && d > 0 && isFinite(video.duration) && t >= video.duration - 1) onEnded();
+    if (!ended && !player.media.paused && d > 0 && isFinite(player.media.duration) && t >= player.media.duration - 1) onEnded();
   };
   const tickTimer = window.setInterval(tick, 500);
   const progressTimer = window.setInterval(() => {
-    if (!video.paused && reporter) reporter.report(video.currentTime, "periodic");
+    if (!player.media.paused && reporter) reporter.report(player.media.currentTime, "periodic");
   }, MARKTIME_INTERVAL_MS);
   const updateClock = () => {
     const now = new Date();
@@ -451,7 +471,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       }
     })();
     stats.textContent = [
-      engine === "hlsjs" ? "hls.js" : "native",
+      engine === "hlsjs" ? "hls.js" : engine === "service" ? "KinoWatcher" : "native",
       st.width ? st.width + "×" + st.height : "",
       st.bitrate ? (st.bitrate / 1e6).toFixed(1) + " Mbps" : "",
       st.bandwidth ? "bw " + (st.bandwidth / 1e6).toFixed(1) + " Mbps" : "",
@@ -470,23 +490,23 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   // True while an episode is being (re)loaded: the old source's teardown
   // fires "pause", which must not be reported against the new episode.
   let switching = true;
-  video.addEventListener("playing", () => {
+  player.on("playing", () => {
     switching = false;
     spinner.classList.add("hidden");
     renderPills();
-    if (!reportedStart && reporter && video.currentTime > 5) reporter.report(video.currentTime, "start");
+    if (!reportedStart && reporter && player.media.currentTime > 5) reporter.report(player.media.currentTime, "start");
     reportedStart = true;
   });
-  video.addEventListener("pause", () => {
+  player.on("pause", () => {
     renderPills();
     if (stopped || ended || switching) return;
-    if (reporter && video.currentTime > 5) reporter.report(video.currentTime, "pause");
+    if (reporter && player.media.currentTime > 5) reporter.report(player.media.currentTime, "pause");
     showControls(document.activeElement && controls.contains(document.activeElement) ? undefined : playBtn);
   });
-  video.addEventListener("waiting", () => spinner.classList.remove("hidden"));
-  video.addEventListener("canplay", () => spinner.classList.add("hidden"));
-  video.addEventListener("ended", () => !ended && onEnded());
-  video.addEventListener("error", () => reporter && reporter.report(video.currentTime, "error"));
+  player.on("waiting", () => spinner.classList.remove("hidden"));
+  player.on("canplay", () => spinner.classList.add("hidden"));
+  player.on("ended", () => !ended && onEnded());
+  player.on("error", () => reporter && reporter.report(player.media.currentTime, "error"));
 
   const onEnded = () => {
     ended = true;
@@ -540,6 +560,11 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       return;
     }
     currentUrl = url;
+    if (engine === "service" && !(await serviceAvailable())) {
+      engine = fallbackEngine();
+      if (engineSetting() === "service") toast(i18n.t("native_unavailable", { v: engineLabel(engine) }));
+    }
+    if (stopped) return;
     player.load(url, engine, startAt);
     renderPills();
   };
@@ -547,7 +572,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   const playIndex = (i: number, why: "auto" | "next" | "prev" | "outro") => {
     if (i < 0 || i >= playlist.length) return;
     if (why === "next" || why === "prev") {
-      if (reporter) reporter.stop(video.currentTime, duration());
+      if (reporter) reporter.stop(player.media.currentTime, duration());
     }
     idx = i;
     ep = playlist[idx];
@@ -560,7 +585,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   const cleanup = () => {
     if (stopped) return;
     stopped = true;
-    if (reporter && !ended) reporter.stop(video.currentTime, duration());
+    if (reporter && !ended) reporter.stop(player.media.currentTime, duration());
     clearInterval(tickTimer);
     clearInterval(progressTimer);
     clearInterval(clockTimer);
@@ -587,14 +612,14 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
         exit();
         return true;
       case "play":
-        video.play().catch(() => {});
+        player.media.play().catch(() => {});
         return true;
       case "pause":
-        video.pause();
+        player.media.pause();
         return true;
       case "playpause":
         player.togglePlay();
-        if (!visible) flash(video.paused ? i18n.t("paused") : "▶");
+        if (!visible) flash(player.media.paused ? i18n.t("paused") : "▶");
         return true;
       case "ff":
       case "rw":
@@ -623,7 +648,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
         else if (toggleOn("stop_on_click")) {
           // Settings → "OK pauses playback" (Android app: stop_on_click).
           player.togglePlay();
-          flash(video.paused ? i18n.t("paused") : "▶");
+          flash(player.media.paused ? i18n.t("paused") : "▶");
         } else showControls(playBtn);
         return true;
       }

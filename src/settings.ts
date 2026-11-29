@@ -14,6 +14,7 @@ export interface Choice<T extends string> {
 }
 
 export const ENGINES: Choice<Engine>[] = [
+  { value: "service", get label() { return t("engine_service"); }, get sub() { return t("engine_service_sub"); } },
   { value: "native", get label() { return t("engine_native"); }, get sub() { return t("engine_native_sub"); } },
   { value: "hlsjs", label: "hls.js", get sub() { return t("engine_hlsjs_sub"); } },
 ];
@@ -32,10 +33,10 @@ export const QUALITIES: Choice<string>[] = [
   { value: "480p", label: "480p" },
 ];
 
-/** null = not chosen yet (the player picks native when the TV supports HLS). */
+/** null = not chosen yet (the player picks the native player when it can run here). */
 export function engineSetting(): Engine | null {
   const v = load("engine");
-  return v === "native" || v === "hlsjs" ? v : null;
+  return v === "native" || v === "hlsjs" || v === "service" ? v : null;
 }
 
 export function streamTypeSetting(): StreamType {
@@ -132,7 +133,7 @@ export const subSize = () => choice("sub_size", SUB_SIZES, "46");
 export const subColor = () => choice("sub_color", SUB_COLORS, "#ffffff");
 export const subBackground = () => choice("sub_bg", SUB_BACKGROUNDS, "half");
 
-/** Apply the subtitle look to every <video> via a ::cue rule. */
+/** Apply the subtitle look to every <video> via a ::cue rule, and to the native player's overlay. */
 export function applySubtitleStyle(): void {
   const bg = { none: "transparent", half: "rgba(0, 0, 0, 0.55)", solid: "#000000" }[subBackground() as "none" | "half" | "solid"];
   const shadow = subBackground() === "none" ? "text-shadow: 0 0 6px #000, 0 2px 3px #000;" : "";
@@ -142,7 +143,8 @@ export function applySubtitleStyle(): void {
     el.id = "sub-style";
     document.head.appendChild(el);
   }
-  el.textContent = "video::cue { font-size: " + subSize() + "px; color: " + subColor() + "; background-color: " + bg + "; " + shadow + " }";
+  const look = "font-size: " + subSize() + "px; color: " + subColor() + "; background-color: " + bg + "; " + shadow;
+  el.textContent = "video::cue { " + look + " } .sub-overlay span { " + look + " }";
 }
 
 // ---- interface ----
