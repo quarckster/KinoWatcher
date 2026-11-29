@@ -202,9 +202,12 @@ probes keep their own copies.
 
 None of these needs a decision; each is settled by a test on the TV.
 
-- Whether an app update resets the service to its jailed, unprivileged
-  state, so that `elevate-service` has to run again (step 3). If it does,
-  the web app detects a service without decoder access and says so.
+- ~~Whether an app update resets elevation~~: it does (every install
+  regenerates the service files). The web app checks `info` (`elevated`)
+  and, if needed, calls Homebrew Channel's public
+  `luna://org.webosbrew.hbchannel.service/exec` with
+  `elevate-service <service>; pkill -x player-service` (tested from the
+  page).
 - How short the audio feed lead can be before the decoder underruns
   (step 5).
 - Whether the AAC ↔ AC3 silence can be shortened (step 5).

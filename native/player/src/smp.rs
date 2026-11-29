@@ -286,6 +286,8 @@ pub struct SmpSink {
     replay_to: Ns,
     /// Audio up to here went into a reload already.
     skip_audio_to: Option<Ns>,
+    /// Video area on screen (x, y, w, h), 1920×1080 coordinates.
+    window: (i32, i32, i32, i32),
 }
 
 unsafe impl Send for SmpSink {}
@@ -325,6 +327,7 @@ impl SmpSink {
             replay_phase: None,
             replay_to: 0,
             skip_audio_to: None,
+            window: (0, 0, 1920, 1080),
         }
     }
 
@@ -625,9 +628,9 @@ impl Sink for SmpSink {
             if !sf_load(api, payload.as_ptr(), on_event, data) {
                 return Err("Load failed".into());
             }
-            let mut task: c_long = 0;
-            AcbAPI_setDisplayWindow(acb, 0, 0, 1920, 1080, true, &mut task);
         }
+        let (x, y, w, h) = self.window;
+        self.set_window(x, y, w, h);
         self.paused = false;
         self.gen += 1;
         self.base = None;
@@ -781,6 +784,15 @@ impl Sink for SmpSink {
                 let mut task: c_long = 0;
                 AcbAPI_setState(self.acb, APPSTATE_FOREGROUND, PLAYSTATE_PLAYING, &mut task);
             }
+        }
+    }
+
+    fn set_window(&mut self, x: i32, y: i32, w: i32, h: i32) {
+        self.window = (x, y, w, h);
+        if self.created {
+            let full = (x, y, w, h) == (0, 0, 1920, 1080);
+            let mut task: c_long = 0;
+            unsafe { AcbAPI_setDisplayWindow(self.acb, x as c_long, y as c_long, w as c_long, h as c_long, full, &mut task) };
         }
     }
 

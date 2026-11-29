@@ -88,6 +88,8 @@ pub enum Command {
     Seek(f64),
     SetAudio(usize),
     SetQuality(Quality),
+    /// Video area on screen, 1920×1080 coordinates.
+    SetWindow(i32, i32, i32, i32),
     Stop,
 }
 
@@ -194,6 +196,7 @@ enum FeedCmd {
     Seek(Ns),
     Pause,
     Play,
+    Window(i32, i32, i32, i32),
 }
 
 #[derive(Default)]
@@ -320,9 +323,14 @@ impl Player {
         // Pause and play go straight to the feeder: the loader may be busy
         // with a download for a second or more.
         match c {
-            Command::Pause | Command::Play => {
+            Command::Pause | Command::Play | Command::SetWindow(..) => {
                 let mut i = self.shared.lock();
-                i.cmds.push_back(if c == Command::Pause { FeedCmd::Pause } else { FeedCmd::Play });
+                i.cmds.push_back(match c {
+                    Command::Pause => FeedCmd::Pause,
+                    Command::Play => FeedCmd::Play,
+                    Command::SetWindow(x, y, w, h) => FeedCmd::Window(x, y, w, h),
+                    _ => unreachable!(),
+                });
                 self.shared.cv.notify_all();
                 return;
             }
@@ -448,6 +456,7 @@ fn feeder(sh: Arc<Shared>, mut sink: Box<dyn Sink>, cfg: Config) {
                     paused = false;
                     sink.play();
                 }
+                FeedCmd::Window(x, y, w, h) => sink.set_window(x, y, w, h),
             }
         }
         let pos = if opened { sink.position() } else { None };
@@ -890,6 +899,7 @@ impl Loader {
             Command::Seek(t) => self.seek(t),
             Command::SetAudio(a) => self.switch_audio(a)?,
             Command::SetQuality(q) => self.set_quality(q),
+            Command::SetWindow(..) => {}
         }
         self.sh.cancel.store(false, Ordering::SeqCst);
         self.sh.cv.notify_all();

@@ -46,6 +46,8 @@ pub trait Sink: Send {
     fn pause(&mut self);
     fn play(&mut self);
     /// No more units will come.
+    /// Where the video goes on screen (1920×1080 coordinates).
+    fn set_window(&mut self, _x: i32, _y: i32, _w: i32, _h: i32) {}
     fn end_of_stream(&mut self);
     fn ended(&mut self) -> bool;
     fn close(&mut self);

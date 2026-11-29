@@ -7,6 +7,8 @@ pub mod demux;
 pub mod engine;
 pub mod fetch;
 pub mod hls;
+#[cfg(target_arch = "arm")]
+pub mod luna;
 pub mod media;
 pub mod sink;
 #[cfg(target_arch = "arm")]

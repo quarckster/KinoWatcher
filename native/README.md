@@ -217,3 +217,30 @@ What the pipeline needs, learned the hard way:
 - **Engine**: the memory cap must never hold back audio that trails the
   video (after a dub change audio restarts at the position while video is
   minutes ahead), nor video under 10 s ahead.
+
+## player-service (step 3, 2026-11-29)
+
+`player/src/bin/player-service.rs` with `player/src/luna.rs`: the player as
+a Luna service. Its name is its install directory (test package:
+`com.kinowatcher.kwplay.service`; in the web app's package it will be
+`com.kinowatcher.app.player`). Methods: `info`, `load`, `play`, `pause`,
+`stop`, `seek`, `setAudio`, `setQuality`, `setWindow`, `status`
+(subscribe: posted on changes, ~4×/s while playing). Only
+`com.kinowatcher.app` (and luna-send from a root shell) may call it.
+Debug log: `touch /tmp/kwplayer.debug`, read `/tmp/kwplayer.log`.
+
+Tested from the KinoWatcher page with `PalmServiceBridge`:
+
+- Elevation: after install the service runs jailed (uid 5455, no
+  decoder access); Homebrew Channel's public `exec` running
+  `elevate-service` and a restart makes it root with decoder access. A
+  reinstall resets it. (`pkill -f …/player-service` also kills exec's own
+  shell: use `pkill -x player-service`.)
+- Load at 10:00, dub changes (incl. AAC → AC3), seek to 50:00, pause,
+  fixed quality: all through the service, status posts as expected.
+- Lifecycle: closing the web app drops its subscription; the service stops
+  the pipeline within ~3 s (and the system then ends the process; the bus
+  starts it again on the next call). An explicit `stop` keeps the service
+  running; it exits after 30 s without player or subscribers. A page
+  reload does not cancel the old page's subscription promptly, so the web
+  app must call `stop` itself when leaving the player.

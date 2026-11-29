@@ -1,0 +1,11 @@
+{
+  "id": "com.kinowatcher.kwplay.service",
+  "description": "KinoWatcher native player (test package)",
+  "engine": "native",
+  "executable": "player-service",
+  "services": [
+    {
+      "name": "com.kinowatcher.kwplay.service"
+    }
+  ]
+}
