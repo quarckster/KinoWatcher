@@ -33,6 +33,20 @@ export function candidates(root: HTMLElement): HTMLElement[] {
   return out;
 }
 
+/**
+ * For a vertical list that wraps around: on up from its first item focus the
+ * last, on down from its last item the first. True when it moved focus.
+ */
+export function wrapAround(list: HTMLElement, dir: string): boolean {
+  if (dir !== "up" && dir !== "down") return false;
+  const items = candidates(list);
+  if (items.length < 2) return false;
+  const active = document.activeElement;
+  if (dir === "up" && active === items[0]) return focus(items[items.length - 1]), true;
+  if (dir === "down" && active === items[items.length - 1]) return focus(items[0]), true;
+  return false;
+}
+
 export function focusFirstIn(el: HTMLElement): boolean {
   const pref = el.querySelector<HTMLElement>(".focusable[data-autofocus]");
   if (pref && visible(pref)) return focus(pref), true;

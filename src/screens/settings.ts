@@ -15,7 +15,7 @@ import {
   streamTypeSetting, subBackground, subColor, subSize, toggleOn,
 } from "../settings";
 import { confirmDialog, pickOption, promptDialog } from "../ui/components";
-import { candidates, focus } from "../nav/focus";
+import { focus, wrapAround } from "../nav/focus";
 import { closeLayer, openLayer, push, type Layer, type Screen } from "../ui/router";
 import { toast } from "../ui/toast";
 import { choiceRow, setValue, settingRow, toggleRow } from "../ui/rows";
@@ -226,16 +226,6 @@ function settingsScreen(onLogout: () => void): Screen {
   loadServer();
   return {
     el,
-    // The list wraps around: up from the first row goes to the last, and down
-    // from the last back to the first.
-    onKey: (a) => {
-      if (a !== "up" && a !== "down") return false;
-      const rows = candidates(list);
-      const active = document.activeElement as HTMLElement;
-      if (rows.length < 2) return false;
-      if (a === "up" && active === rows[0]) return focus(rows[rows.length - 1]), true;
-      if (a === "down" && active === rows[rows.length - 1]) return focus(rows[0]), true;
-      return false;
-    },
+    onKey: (a) => wrapAround(list, a),
   };
 }

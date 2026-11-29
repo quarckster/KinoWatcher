@@ -4,6 +4,7 @@
 import { btn, h } from "../dom";
 import { APP_VERSION } from "../config";
 import { closeLayer, openLayer, setMenuOpener, type Layer } from "../ui/router";
+import { wrapAround } from "../nav/focus";
 import { confirmDialog } from "../ui/components";
 import { SECTIONS } from "./sections";
 import { brand } from "../ui/brand";
@@ -73,6 +74,7 @@ export function openMenu(actions: MenuActions): void {
         closeLayer(layer);
         return true;
       }
+      if (wrapAround(list, a)) return true;
       return a === "left"; // swallow: nothing further left
     },
   };
