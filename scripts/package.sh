@@ -4,7 +4,7 @@
 # toolchain/ (see native/README.md). Without it the IPK has the web app only
 # and the player uses hls.js or the built-in engine.
 #
-# Named by what it runs on: _arm with the service (a 32-bit ARM binary,
+# Named by the full version and what it runs on: _arm with the service (a 32-bit ARM binary,
 # tested on webOS 4.x; elsewhere the app falls back to hls.js), _all
 # without. ares-package only checks the app's main file (index.html), so it
 # always says _all.
@@ -16,13 +16,16 @@ if [ -z "${VITE_KINOPUB_CLIENT_ID:-}" ] && ! grep -qs '^VITE_KINOPUB_CLIENT_ID=.
   exit 1
 fi
 npm run build
-VERSION=$(node -p 'require("./package.json").version')
+# The last release (X.Y.Z, for webOS) and the full version (a dev build's
+# included): scripts/version.mjs.
+VERSION=$(node scripts/version.mjs --release)
+FULL=$(node scripts/version.mjs)
 ID=com.kinowatcher.app.player
 STAGE=build/service/$ID
 rm -rf build/service
 SERVICE_DIR=""
 if [ -x toolchain/arm-webos-linux-gnueabi_sdk-buildroot/bin/arm-webos-linux-gnueabi-gcc ] && command -v cargo >/dev/null; then
-  (cd native && cargo build --release -p player --bin player-service)
+  (cd native && KW_VERSION=$FULL cargo build --release -p player --bin player-service)
   mkdir -p "$STAGE"
   cp native/target/armv7-unknown-linux-gnueabi/release/player-service "$STAGE/"
   chmod 755 "$STAGE/player-service"
@@ -43,7 +46,7 @@ fi
 mkdir -p out
 rm -f out/com.kinowatcher.app_*.ipk
 npx ares-package --no-minify dist $SERVICE_DIR -o out
-if [ -n "$SERVICE_DIR" ]; then
-  mv "out/com.kinowatcher.app_${VERSION}_all.ipk" "out/com.kinowatcher.app_${VERSION}_arm.ipk"
-fi
+ARCH=all
+[ -n "$SERVICE_DIR" ] && ARCH=arm
+[ "${VERSION}_all" = "${FULL}_$ARCH" ] || mv "out/com.kinowatcher.app_${VERSION}_all.ipk" "out/com.kinowatcher.app_${FULL}_$ARCH.ipk"
 ls out/com.kinowatcher.app_*.ipk

@@ -39,7 +39,12 @@ mod service {
 
     const STATUS: &str = "status";
     const WEB_APP: &str = "com.kinowatcher.app";
-    const VERSION: &str = env!("CARGO_PKG_VERSION");
+    /// The app's full version when built by `npm run package` (KW_VERSION,
+    /// scripts/version.mjs), else the crate's.
+    const VERSION: &str = match option_env!("KW_VERSION") {
+        Some(v) => v,
+        None => env!("CARGO_PKG_VERSION"),
+    };
 
     struct Service {
         handle: Handle,

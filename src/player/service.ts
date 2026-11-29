@@ -4,6 +4,7 @@
 // duration, buffered, play/pause and the usual events) for the player
 // screen to drive it the same way.
 
+import { APP_VERSION } from "../config";
 import { log } from "../log";
 
 const SERVICE = "luna://com.kinowatcher.app.player/";
@@ -78,6 +79,13 @@ function ready(info: any): boolean {
   return !!(info && info.returnValue && info.elevated && info.decoderAccess);
 }
 
+/** A service from another build (e.g. one left running from before an update) still works, but say so. */
+function checkVersion(info: any): void {
+  if (info && info.version && info.version !== APP_VERSION) {
+    log("Native player " + info.version + " is not the app's version (" + APP_VERSION + ")", "warn");
+  }
+}
+
 let availability: Promise<boolean> | null = null;
 let known: boolean | null = null;
 
@@ -107,6 +115,7 @@ async function probe(): Promise<boolean> {
     log("Native player: not available (" + (info.errorText || "no service") + ")", "warn");
     return false;
   }
+  checkVersion(info);
   if (ready(info)) {
     log("Native player " + info.version + ": ready", "ok");
     return true;
