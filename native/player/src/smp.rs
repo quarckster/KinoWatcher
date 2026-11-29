@@ -296,9 +296,9 @@ unsafe impl Send for SmpSink {}
 /// declared 8 MB limit it answers BufferFull and pauses itself for seconds.
 const VIDEO_QUEUE_MAX: usize = 6 << 20;
 /// Most bytes kept alive in `held`.
-const HELD_MAX: usize = 96 << 20;
+const HELD_MAX: usize = 32 << 20;
 /// Most bytes waiting in a replay while the new pipeline loads.
-const REPLAY_MAX: usize = 48 << 20;
+const REPLAY_MAX: usize = 32 << 20;
 
 impl SmpSink {
     /// A pipeline playing for `app_id` (the foreground app).
