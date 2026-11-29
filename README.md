@@ -42,7 +42,8 @@ npm run typecheck
    npx ares-setup-device --add tv --info "{'host':'<tv-ip>','port':'22','username':'root','privatekey':'~/.ssh/id_rsa'}"
    ```
    Or install `out/*.ipk` with [webOS Dev Manager](https://github.com/webosbrew/dev-manager-desktop).
-3. `npm run package` → `out/com.kinowatcher.app_0.2.0_all.ipk`
+3. `npm run package` → `out/com.kinowatcher.app_0.2.0_arm.ipk` (with the
+   native player; `_all.ipk`, web app only, without the webOS toolchain)
 4. `npm run deploy` (ares-install + ares-launch); `npm run inspect` opens DevTools.
 
 ## Remote control
@@ -73,7 +74,10 @@ npm run typecheck
   - The spike's `?loc=` rewrite is gone; neither official client does it.
   - The CDN location is a server-side device setting (`device/{id}/settings`), which comes with Phase 2 settings.
 - **Player** (`src/screens/player.ts`, `src/player/`):
-  - Engines: native `<video>` HLS (default when available) or hls.js, switchable from the player.
+  - Engines: KinoWatcher's native player (`native/`, a Luna service using LG's
+    media pipeline; the default where it runs, tested on webOS 4.x, needs
+    Homebrew Channel), hls.js (the fallback) and the built-in `<video>` HLS,
+    switchable from the player.
   - Audio and subtitle choices are remembered per title. Default subtitles: a Russian forced track.
   - Next episode plays automatically.
   - Intro auto-skip and a Skip intro / Next episode button, using timings from `api2/introdb`.
@@ -118,7 +122,8 @@ src/api/           http, hosts (failover), auth, client, items, watching, intro
 src/nav/           remote key map, spatial focus + pointer
 src/ui/            router (screens + layers), components, icons, toast
 src/screens/       activation, home, sections, section, item, episodes, player, menu
-src/player/        engine (native / hls.js), track memory, SRT→VTT
+src/player/        engines (native player service / hls.js / <video>), track memory, subtitles
+native/            the native player (Rust): see native/README.md
 src/styles/        theme (Android TV tokens), screens, player
 src/dev/mock.ts    fake API for desktop development
 ```

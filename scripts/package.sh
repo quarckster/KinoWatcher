@@ -3,6 +3,11 @@
 # (com.kinowatcher.app.player, native/player) when the webOS toolchain is in
 # toolchain/ (see native/README.md). Without it the IPK has the web app only
 # and the player uses hls.js or the built-in engine.
+#
+# Named by what it runs on: _arm with the service (a 32-bit ARM binary,
+# tested on webOS 4.x; elsewhere the app falls back to hls.js), _all
+# without. ares-package only checks the app's main file (index.html), so it
+# always says _all.
 set -eu
 cd "$(dirname "$0")/.."
 # The API client credentials come from .env.local (see .env.example).
@@ -36,4 +41,9 @@ else
   echo "package: no webOS toolchain, packaging without the native player" >&2
 fi
 mkdir -p out
+rm -f out/com.kinowatcher.app_*.ipk
 npx ares-package --no-minify dist $SERVICE_DIR -o out
+if [ -n "$SERVICE_DIR" ]; then
+  mv "out/com.kinowatcher.app_${VERSION}_all.ipk" "out/com.kinowatcher.app_${VERSION}_arm.ipk"
+fi
+ls out/com.kinowatcher.app_*.ipk
