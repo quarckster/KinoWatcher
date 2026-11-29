@@ -829,13 +829,9 @@ impl Loader {
         }
         self.sh.lock().has_audio = true;
         self.sh.status().duration = self.timeline().duration();
-        // Start at the keyframe opening the segment that holds the start
-        // position, with audio from there too: LG's pipeline only starts its
-        // clock where there's audio, and a seek right after loading is
-        // unreliable (it never starts with AC3).
+        // Fetch from the segment holding the start position; the sink
+        // starts at its keyframe and gets to the position itself.
         let start = self.opts.start.max(0.0);
-        let seg = &self.timeline().segments[self.timeline().segment_at(start)];
-        let start = if start > 0.0 { seg.start } else { 0.0 };
         self.sh.lock().anchor = from_secs(start);
         self.sh.status().position = start;
         self.position_at(start);
@@ -1316,8 +1312,7 @@ mod tests {
         let r = sink.report();
         clean(&r);
         assert_eq!(r.first_video, vec![(4 * SECOND, true)]);
-        // Playback starts at the keyframe opening that segment.
-        assert_eq!(r.opened.unwrap().start, 4 * SECOND);
+        assert_eq!(r.opened.unwrap().start, 5 * SECOND);
         // Nothing before the segment holding the start was fetched.
         assert!(!srv.control.lock().unwrap().requests.iter().any(|r| r.ends_with("/s0.m4s") || r.ends_with("/s1.m4s")));
     }

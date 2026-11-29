@@ -288,6 +288,9 @@ pub struct SmpSink {
     skip_audio_to: Option<Ns>,
     /// Video area on screen (x, y, w, h), 1920×1080 coordinates.
     window: (i32, i32, i32, i32),
+    /// Where a fresh pipeline should start (the stream starts at the
+    /// keyframe before it): reached by a seek once loaded, then a replay.
+    start_target: Option<Ns>,
 }
 
 unsafe impl Send for SmpSink {}
@@ -328,6 +331,7 @@ impl SmpSink {
             replay_to: 0,
             skip_audio_to: None,
             window: (0, 0, 1920, 1080),
+            start_target: None,
         }
     }
 
@@ -642,6 +646,7 @@ impl Sink for SmpSink {
         self.replay = [Vec::new(), Vec::new()];
         self.replay_phase = None;
         self.skip_audio_to = None;
+        self.start_target = (info.start > 0).then_some(info.start);
         Ok(())
     }
 
@@ -674,6 +679,11 @@ impl Sink for SmpSink {
                 if bytes > REPLAY_MAX {
                     return Ok(Feed::Full);
                 }
+                // Audio ending before the first frame has nothing to play with.
+                if audio && self.first_video.map(|f| u.end() <= f).unwrap_or(false) {
+                    self.stats.dropped_audio.fetch_add(1, Ordering::Relaxed);
+                    return Ok(Feed::Ok);
+                }
                 let k = if audio { 0 } else { 1 };
                 if self.replay[k].last().map(|l| l.pts != u.pts).unwrap_or(true) {
                     self.replay[k].push(u.clone());
@@ -700,6 +710,20 @@ impl Sink for SmpSink {
                 }
                 if let Some(to) = self.pending_seek.take() {
                     self.start_seek(to, b)?;
+                }
+                // A fresh pipeline starting mid-segment: it only loads once
+                // it has data, and a seek then drops that data; so collect
+                // it, seek once loaded and feed it again (as for a reload).
+                if let Some(to) = self.start_target.take().filter(|t| *t > b + SECOND / 2) {
+                    if self.verbose {
+                        eprintln!("smp: start at {:.3} s from the keyframe at {:.3} s", to as f64 / 1e9, b as f64 / 1e9);
+                    }
+                    self.replay = [Vec::new(), vec![u.clone()]];
+                    self.replay_at = [0, 0];
+                    self.replay_phase = Some(Replay::Loading);
+                    self.replay_to = to;
+                    self.pump_replay()?;
+                    return Ok(Feed::Ok);
                 }
                 b
             }
@@ -744,6 +768,7 @@ impl Sink for SmpSink {
         // Data already fed stays alive while the pipeline flushes; the next
         // video unit (the keyframe the seek lands on) becomes the origin.
         self.gen += 1;
+        self.start_target = None;
         self.replay = [Vec::new(), Vec::new()];
         self.replay_phase = None;
         self.skip_audio_to = None;
