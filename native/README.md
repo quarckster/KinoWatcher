@@ -38,9 +38,11 @@ stays as the fallback.
   app's `status` subscription goes away the service stops the pipeline; it
   exits after 30 s with nothing to do. The web app calls `stop` itself when
   it leaves the player.
-- **Install.** `npm run package` builds the service into the app's IPK. At
-  launch the web app checks `info` and, if the service runs jailed (as it
-  does after every install), elevates it through Homebrew Channel.
+- **Install.** `npm run package` builds the service into the app's IPK. The
+  service runs in the app's jail, not as root. At launch the web app checks
+  `info`; if the jail lacks the decoder, it fixes the jail once through
+  Homebrew Channel, and only if that fails runs the service as root
+  (`elevate-service`, undone by every install).
 - **Fallback.** If the service is missing or fails, playback continues with
   hls.js at the same position. Expired links (24 h) are reported as such,
   and the web app reloads with a fresh one.
@@ -112,10 +114,17 @@ And the choices around it:
 
 The system:
 
-- **The app jail.** An installed native service runs jailed, without the
-  decoder (on this SoC `/dev/rtkmem` is missing there: opening audio
-  crashes inside LG's library). Homebrew Channel's `elevate-service` makes
-  it run as root outside the jail. Every install undoes it.
+- **The app jail.** An installed native service runs jailed, under the web
+  app's jail (`/var/palm/jail/com.kinowatcher.app`). On 2019 k5lp and k3lp
+  sets, this TV included, the Developer Mode jail profile leaves out
+  `/dev/rtkmem`, and opening audio crashes inside LG's library. Starting
+  LG's `jailer` once as root with the full `native` profile adds the device
+  to the jail for good, and it survives reinstalls (Homebrew Channel does
+  the same for apps it installs). The jailed service then plays 4K HDR10
+  HEVC with 5.1 like the root one did. Inside the jail LG's decoder threads
+  can't take real-time priority (`sched_setscheduler` errors in the log);
+  no effect seen so far. Running as root through `elevate-service` also
+  works, but every install undoes it.
 - **Only the foreground app plays.** LG's app-switching control keeps the
   pipeline of the app in front, so the service plays under the web app's
   id. The Home button overlays the launcher and playback continues.
