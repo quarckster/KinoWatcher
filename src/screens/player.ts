@@ -77,6 +77,19 @@ function prettyTrack(label: string): string {
   return String(label || "").replace(/^[^:]*:/, "").replace(/^\s*\d+\.\s*/, "").trim() || label;
 }
 
+/**
+ * Channel layout ("5.1", "2.0") of an audio track. The stream doesn't say,
+ * but its tracks are numbered ("03. Оригинал (ENG)") after the API's
+ * `audios[].index`, which has `channels`.
+ */
+function channelsOf(label: string, audios: any[]): string {
+  const m = /^(?:[^:.]*:)?\s*(\d+)\./.exec(String(label || ""));
+  const a = m ? audios.filter((x) => x && x.index === Number(m[1]))[0] : null;
+  const n = a ? Number(a.channels) : 0;
+  if (!n) return "";
+  return n === 1 ? "1.0" : n === 2 ? "2.0" : n === 6 ? "5.1" : n === 8 ? "7.1" : n + " ch";
+}
+
 function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: PlayerOpts): Screen {
   const [itemTitle] = splitTitle(item.title);
   const trailer = !!opts.trailerUrl;
@@ -334,7 +347,11 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   const pickAudio = () => {
     const at = audioTracks();
     if (!at.length) return toast(i18n.t("no_tracks"));
-    const options: Option<TrackInfo>[] = at.map((t) => ({ label: prettyTrack(t.label), sub: t.lang, value: t }));
+    const options: Option<TrackInfo>[] = at.map((t) => ({
+      label: prettyTrack(t.label),
+      sub: channelsOf(t.label, ep.audios),
+      value: t,
+    }));
     const sel = at.map((t) => t.active).indexOf(true);
     pickOption(i18n.t("audio"), options, sel, (t) => {
       player.setAudioTrack(t.id);
