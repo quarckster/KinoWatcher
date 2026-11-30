@@ -718,12 +718,26 @@
   color: #d5e3e5;
 }
 
+/* A remote's colour key, shaped like the button. */
+.key-red,
+.key-green,
 .key-yellow {
   display: inline-block;
   width: 30px;
   height: 20px;
   margin: 0 10px -2px 36px;
   border-radius: 4px;
+}
+
+.key-red {
+  background: #e53935;
+}
+
+.key-green {
+  background: #43a047;
+}
+
+.key-yellow {
   background: #f6c400;
 }
 

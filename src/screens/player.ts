@@ -90,6 +90,12 @@ function channelsOf(label: string, audios: any[]): string {
   return n === 1 ? "1.0" : n === 2 ? "2.0" : n === 6 ? "5.1" : n === 8 ? "7.1" : n + " ch";
 }
 
+/** A track button labelled with the remote's colour key that opens the same menu. */
+function keyPill(colour: string, onClick: () => void): { pill: HTMLElement; text: HTMLElement } {
+  const text = h("span.pill-text");
+  return { pill: btn(h("span", null, h("span.key-" + colour), text), onClick, "track-pill"), text };
+}
+
 function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: PlayerOpts): Screen {
   const [itemTitle] = splitTitle(item.title);
   const trailer = !!opts.trailerUrl;
@@ -107,9 +113,13 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   const title = h("div.p-title", { text: itemTitle });
   const subtitle = h("div.p-subtitle");
   const clock = h("div.p-clock");
-  const qualityPill = btn("", () => pickQuality(), "track-pill");
-  const audioPill = btn("", () => pickAudio(), "track-pill");
-  const subsPill = btn("", () => pickSubs(), "track-pill");
+  // In the order of the remote's colour keys.
+  const audio = keyPill("red", () => pickAudio());
+  const subs = keyPill("green", () => pickSubs());
+  const qual = keyPill("yellow", () => pickQuality());
+  const audioPill = audio.pill;
+  const subsPill = subs.pill;
+  const qualityPill = qual.pill;
   const pos = h("span.p-time");
   const dur = h("span.p-time.dur");
   const played = h("div.played");
@@ -130,7 +140,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       null,
       h("div.p-titles", null, title, subtitle),
       clock,
-      h("div.track-pills", { "data-group": "" }, qualityPill, audioPill, subsPill),
+      h("div.track-pills", { "data-group": "" }, audioPill, subsPill, qualityPill),
     ),
     h(
       "div.p-bottom",
@@ -242,17 +252,17 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     if (levels.length > 1) {
       const cur = player.currentLevel();
       const playing = player.playingLevelHeight();
-      qualityPill.textContent = i18n.t("quality_x", { v: cur < 0 ? i18n.t("auto") + (playing ? " (" + playing + "p)" : "") : levels[cur].label });
+      qual.text.textContent = i18n.t("quality_x", { v: cur < 0 ? i18n.t("auto") + (playing ? " (" + playing + "p)" : "") : levels[cur].label });
     }
     const at = audioTracks();
     audioPill.style.display = at.length > 1 ? "" : "none";
     const a = at.filter((t) => t.active)[0];
-    audioPill.textContent = i18n.t("audio_x", { v: a ? prettyTrack(a.label) : "—" });
+    audio.text.textContent = i18n.t("audio_x", { v: a ? prettyTrack(a.label) : "—" });
     const st = streamSubs();
     const hasSubs = st.length > 0 || ep.subtitles.length > 0;
     subsPill.style.display = hasSubs ? "" : "none";
     const s = st.filter((t) => t.active)[0];
-    subsPill.textContent = i18n.t("subtitles_x", { v: s ? prettyTrack(s.label) : externalActive >= 0 ? ep.subtitles[externalActive].lang || i18n.t("subs_on") : i18n.t("subs_off") });
+    subs.text.textContent = i18n.t("subtitles_x", { v: s ? prettyTrack(s.label) : externalActive >= 0 ? ep.subtitles[externalActive].lang || i18n.t("subs_on") : i18n.t("subs_off") });
     playBtn.innerHTML = "";
     playBtn.appendChild(icon(player.media.paused ? "play" : "pause"));
     prevBtn.style.display = idx > 0 && !trailer ? "" : "none";
