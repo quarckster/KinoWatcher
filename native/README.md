@@ -1,253 +1,213 @@
 # Native player (Rust)
 
-Rust code for the TV itself, separate from the web app (design:
-`DESIGN.md`):
+KinoWatcher's own HLS player for webOS 4: one Rust binary that downloads
+kino.watch streams and feeds them to LG's media pipeline, run as the Luna
+service `com.kinowatcher.app.player` and controlled by the web app. hls.js
+stays as the fallback.
 
-- `player`: KinoWatcher's native HLS player, run by the web app as the Luna
-  service `com.kinowatcher.app.player` (`npm run package` builds it into the
-  app's IPK), plus `kwplay`, a command-line player for development.
-- `abr-sim`: a trace-driven simulator comparing the ABR with hls.js's.
+- `player`: the player crate. `player-service` is the Luna service,
+  `kwplay` a command-line player for development.
+- `abr-sim`: a simulator that compares our adaptive bitrate with hls.js's
+  on network traces (see its README).
 
-`./package.sh player` wraps `kwplay` (and the service, as
-`com.kinowatcher.kwplay.service`) in a test IPK
-(`target/<app id>_<version>_arm.ipk`, from `player/webos/`); install it like
-the web app.
+## What we got
+
+```
+┌──────────────────── KinoWatcher IPK ─────────────────────────┐
+│ Web app (TypeScript)           │ player-service (Rust)        │
+│  catalog, login, settings      │  hls    playlists, variants  │
+│  player screen, subtitles      │  fetch  HTTPS (rustls)       │
+│  watch progress                │  abr    quality decisions    │
+│                                │  demux  fMP4, MPEG-TS        │
+│  service.ts ── Luna bus ──────►│  engine loader + feeder      │
+│  hls.js (fallback)             │  smp    LG's media pipeline  │
+└────────────────────────────────┴──────────────────────────────┘
+```
+
+- **The split.** The web app passes one signed master URL; the service never
+  sees tokens or client credentials. The pipeline runs in the service's
+  process and draws on the TV's video layer. While it plays, the page is
+  transparent and draws only the controls and subtitles (WebVTT, fetched and
+  timed by the web app).
+- **Luna API.** `info`, `load {url, audio, startMs, quality, bandwidth,
+  stereoAs51}`, `play`, `pause`, `stop`, `seek {ms}`, `setAudio {index}`,
+  `setQuality {quality}`, `setWindow`, and `status` (subscribe: posted on
+  every change, about four times a second while playing). Only
+  `com.kinowatcher.app` may call it.
+- **Lifecycle.** The bus starts the service on the first call. When the web
+  app's `status` subscription goes away the service stops the pipeline; it
+  exits after 30 s with nothing to do. The web app calls `stop` itself when
+  it leaves the player.
+- **Install.** `npm run package` builds the service into the app's IPK. At
+  launch the web app checks `info` and, if the service runs jailed (as it
+  does after every install), elevates it through Homebrew Channel.
+- **Fallback.** If the service is missing or fails, playback continues with
+  hls.js at the same position. Expired links (24 h) are reported as such,
+  and the web app reloads with a fresh one.
+
+Playback on the TV:
+
+- **Start** at the exact position asked for, playing 3–8 s after `load`.
+- **Buffer** up to 64 MB or 600 s ahead (about a minute of 4K, more on calm
+  scenes); the decoder is fed 3 s of video and 0.5 s of audio ahead.
+- **Seek** playing again in 1–2.5 s, depending on the distance from the
+  segment's keyframe.
+- **Quality** switches are seamless at any size, 480p to 4K. HDR10 needs
+  nothing: the pipeline reads it from the stream.
+- **Dubs** of the same codec switch with no gap, stereo ↔ 5.1 included.
+  AAC ↔ AC3 pauses the picture for up to 2 s, with no jump.
+- **Cost:** ~34% of one core and ~110 MB of memory while playing 4K, of
+  which our own work (download, TLS, feeding) is ~15%.
+
+Adaptive bitrate, in the simulator on a real 4K film's segment sizes over
+eight kinds of network (`cargo run -p abr-sim`, all traces):
+
+| | stall time | stalls | average | at 4K | switches |
+|---|---|---|---|---|---|
+| hls.js | 10.5 s | 2.3 | 3.86 Mbps | 56% | 15.2 |
+| ours | 3.5 s | 0.5 | 4.52 Mbps | 72% | 8.9 |
+
+Ours predicts how long a segment will take to download (time to first
+byte plus size over throughput, discounted by its recent prediction
+errors), scores every combination of variants for the next five segments
+for quality, stalls and switches, and takes the best plan's first step. It
+abandons a download that would arrive after the buffer runs dry, fetches
+queued low-quality segments again when bandwidth improves, and starts from
+the last session's estimate (which the web app keeps). On the TV, a drop
+from 40 to 3 Mbps for 150 s with 75 s buffered played without a stall, and
+4K came back one segment after the network recovered.
+
+## Options
+
+How to play kino.watch's HLS on this TV:
+
+- **The browser's `<video>` HLS player** (the "built-in" engine). It stalls
+  on kino.watch's HLS4 master playlist (16 audio and 47 subtitle
+  renditions) and offers no control over buffering or quality.
+- **hls.js over MSE.** Works, and reaches the same hardware decoders
+  (Chromium 53's MSE takes HEVC Main10 up to 4K, AAC, AC3, E-AC3). But it
+  keeps a 30 s buffer in a memory-starved browser, its quality choices are
+  simple, and changing the dub flushes all buffered audio. Kept as the
+  fallback.
+- **NDL DirectMedia**, the low-level decoder API game streaming apps use.
+  Rejected: on this TV it accepts HEVC and decodes none of it.
+- **LG's media pipeline** (`libplayerAPIs` and `libAcbAPI`, the path the
+  browser's MSE takes), fed by our own process. Chosen: 4K HDR10 HEVC with
+  AAC or AC3 5.1 plays with no errors, and we control everything before the
+  decoder.
+
+And the choices around it:
+
+- **No audio transcoding.** Converting every dub to one codec would make
+  dub changes seamless, but the sound should reach the TV's speakers or
+  an audio system as kino.watch delivers it, and AC3 → AAC alone costs 83%
+  of a core. A cross codec change reloads the pipeline instead.
+- **Pure Rust.** LG's C++ library is called through its exported C++
+  symbols; no C++ in the build.
+- **rustls** for TLS: the TV's OpenSSL 1.0 is long past its end of life.
+- **A Luna service, not a separate app**, so the web app stays in front and
+  draws the interface over the video.
+
+## Lessons learnt
+
+The system:
+
+- **The app jail.** An installed native service runs jailed, without the
+  decoder (on this SoC `/dev/rtkmem` is missing there: opening audio
+  crashes inside LG's library). Homebrew Channel's `elevate-service` makes
+  it run as root outside the jail. Every install undoes it.
+- **Only the foreground app plays.** LG's app-switching control keeps the
+  pipeline of the app in front, so the service plays under the web app's
+  id. The Home button overlays the launcher and playback continues.
+- **Subscriptions outlive a page reload** for a while, so the web app must
+  stop the player itself.
+- `pkill -f …/player-service` also kills Homebrew Channel's own shell; use
+  `pkill -x player-service`.
+
+The pipeline:
+
+- **The clock** starts at 0 on load. Timestamps are fed relative to the
+  first video frame and re-based at every seek. The position comes from
+  `getCurrentPlaytime()`; the frame-ready event never fires in this mode.
+- **Loading** completes only once both video and audio data arrive, and
+  nothing renders until the app-switching control is told "playing" at
+  that moment.
+- **Seeking** is refused before loading completes, and drops everything fed
+  before it, so the decoder needs a keyframe again. Decoding from the
+  keyframe to the target runs at ~90 pictures/s in 4K; skipping the
+  pictures nothing references (half of kino.watch's) halves the wait.
+- **Memory.** Fed data must stay alive after `Feed` returns. Above ~6 MB of
+  queued video the pipeline reports itself full and pauses for seconds. It
+  needs ~10 s of video queued to start, 3 s to keep playing.
+- **One audio codec per load.** AC3 fed to a pipeline loaded for AAC plays
+  silently, so a codec change means a reload.
+- **The AAC decoder resets on a channel count change**: a gap at every
+  stereo ↔ 5.1 switch. Stereo AAC frames are therefore handed over as 5.1
+  (`aac.rs`): the stereo pair copied bit for bit, silent centre, surround
+  and LFE added. Not a transcode; it sounds the same. The web app's
+  "Seamless dub switching" setting turns it off.
+
+kino.watch's streams:
+
+- **Playlist times are rounded**: an audio segment's first frame can come
+  ~0.1 s after its listed start. After a seek or a dub change the end of the
+  previous segment is fetched when needed, or the sound starts late.
+- After a sudden 10× drop in bandwidth the estimate stays cautious for a
+  few segments; flooring it at the last measured rate caused more stalls on
+  erratic links in the simulator, so it stays cautious.
 
 ## Toolchain
 
-- Rust target `armv7-unknown-linux-gnueabi`. The TV is 32-bit ARMv7 with the
-  **softfp** ABI (`/lib/ld-linux.so.3`), so not `gnueabihf`.
-  `rustup target add armv7-unknown-linux-gnueabi`
+- Rust target `armv7-unknown-linux-gnueabi`. The TV is 32-bit ARMv7 with
+  the **softfp** ABI (`/lib/ld-linux.so.3`), so not `gnueabihf`:
+  `rustup target add armv7-unknown-linux-gnueabi`.
 - Linker and sysroot: the webOS homebrew SDK (openlgtv/buildroot-nc4,
   `arm-webos-linux-gnueabi_sdk-buildroot-x86_64.tar.gz`), unpacked in
-  `../toolchain/` (gitignored) and relocated once with its `relocate-sdk.sh`.
-- `.cargo/config.toml` points cargo at the SDK compilers, so
-  `cargo build --release` in this directory cross-compiles.
-- The SDK's glibc is 2.12 (the TV has 2.24). Rust's std needs `getauxval`
-  (glibc 2.16+), so `player/src/compat.rs` defines it.
+  `../toolchain/` (gitignored) and relocated once with its
+  `relocate-sdk.sh`. `.cargo/config.toml` points cargo at it, so
+  `cargo build --release` here cross-compiles.
+- The SDK's glibc is 2.12 (the TV has 2.24), and Rust's std needs
+  `getauxval` (2.16+): `player/src/compat.rs` defines it.
+- LG's `libplayerAPIs` uses the C++11 string ABI.
 
-## Early experiments (2026-11-28)
+## Development
 
-Three probes settled the design before the player was written; their code
-was removed once the player covered it (it is in the git history).
-
-**NDL DirectMedia** (the low-level decoder API moonlight-tv uses):
-
-- NDL registers on the Luna bus, so it only works for a process the app
-  manager knows. Inside LG's app jail this SoC (k5lp) lacks `/dev/rtkmem`:
-  video opens, any audio open segfaults in `libkadaptor`. Outside the jail
-  (as root) init, video open (1080p, 4K) and audio open (PCM, AAC 2/6 ch,
-  AC3 6 ch) succeed.
-- NDL v1 only documents H.264, and fed 30 s of real 1080p HEVC Main10 it
-  accepted every frame but decoded none (the AAC 5.1 audio played). So NDL
-  on this TV doesn't decode HEVC: not an option for kino.watch.
-
-**Starfish media pipeline** (`BUFFERSTREAM`, the path the browser's MSE and
-so hls.js use; `libplayerAPIs` + `libAcbAPI`, as ss4s's `smp-webos4`):
-
-- `libplayerAPIs` here uses the C++11 string ABI (`FeedB5cxx11`); no
-  `setHdrInfo`. The pipeline runs **in our process** (GStreamer with
-  `omxh265dec` + `dvovideosink`).
-- ACB only keeps the pipeline of the **foreground app**; playing on behalf
-  of the web app (its app id, the web app in front) works.
-- 1080p HEVC Main10 HDR10 with AAC 5.1 or AC3 5.1 played to the end, 0
-  errors, 0 dropped; the pipeline reports `"hdrType":"HDR10"` from the
-  stream itself. ~19% of one core.
-- The browser (Chromium 53) MSE accepts HEVC Main10 up to 4K, AAC, AC3 and
-  E-AC3, so hls.js reaches the same decoders. The built-in `<video>` HLS
-  player stalls on kino.watch's HLS4 master (16 audio + 47 subtitle
-  renditions) but plays a trimmed one; `video.audioTracks` is populated and
-  `luna://com.webos.media/selectTrack` answers for `video.mediaId`.
-
-Watched and listened (sound to a soundbar over ARC, the web app in front
-with a transparent page):
-
-- **Picture under the web app**: with `html`/`body` backgrounds
-  `transparent` the pipeline's video shows through and the page draws over
-  it. AC3 5.1 is audible.
-- **Same-codec audio join** (AAC 5.1 dub ↔ AAC 5.1 original, frames swapped
-  at a frame boundary, no flush): seamless.
-- **Codec change mid-stream** (AAC ↔ AC3 in a pipeline loaded for AAC): the
-  pipeline keeps playing and picks the new codec up, but with 0.5–1 s of
-  silence at every change.
-- **Quality switch** (parameter sets before each segment's first frame,
-  `adaptiveStreaming` max size = the largest variant): 1080p ↔ 480p ↔ 720p ↔
-  4K are seamless; `VIDEO_INFO` reports each new size.
-- **Seek**: returns in ~70 ms, `SEEKDONE` follows, the jump is in sync.
-- **Home button**: the launcher overlays the app, the page gets
-  `visibilitychange` and the pipeline keeps playing.
-
-Audio conversion cost with the TV's own FFmpeg 3.3, 5.1 at 48 kHz, as a
-share of one core at real-time speed: decode AAC 1.4%, decode AC3 2.2%,
-AAC → AC3 448 kbps 4.9%, AC3 → E-AC3 7.1%, AC3 → AAC 83%.
-
-**A native Luna service** (`webos/services.json` with `"engine": "native"`):
-
-- The installer generates the service and role files under
-  `/var/luna-service2-dev` and starts the binary on the first call, inside
-  the jail (no `/dev/rtkmem`).
-- After Homebrew Channel's `elevate-service <service>` (it rewrites `Exec`
-  to the bare binary and widens the role) it runs as root outside the jail,
-  with `/dev/rtkmem` reachable. A reinstall resets this (see player-service
-  below).
-- The web app can call it with `PalmServiceBridge`; the service sees the
-  caller's app id.
-
-## player (step 1 of DESIGN.md)
-
-The player core, independent of the TV's media pipeline: HLS playlists
-(`hls.rs`), HTTPS downloads with progress (`fetch.rs`, ureq + rustls),
-fMP4/TS demuxing into decoder units (`demux/`), adaptive bitrate (`abr.rs`)
-and the engine (`engine.rs`: a loader thread and a feeder thread) that
-feeds a `Sink`. `MockSink` stands in for the decoder: it keeps a playback
-clock and checks decode order, keyframes and audio continuity.
+On the PC, against a mock decoder that keeps a playback clock and checks
+decode order, keyframes and audio continuity:
 
     cargo test -p player --target x86_64-unknown-linux-gnu
     cargo run --release -p player --bin kwplay --target x86_64-unknown-linux-gnu -- \
         '<master URL>' --speed 4 --for 40 --at 10:audio=14 --at 20:seek=3000 --at 30:quality=672
 
-`kwplay` also runs on the TV (`cargo build --release -p player --bin kwplay`,
-copy to `/tmp`). The engine tests serve a synthetic title (two HEVC variants,
-two AAC dubs and an AC3 dub) from a local HTTP server.
+The engine tests serve a synthetic title (two HEVC variants, two AAC dubs
+and an AC3 dub) from a local HTTP server.
 
-Findings (2026-11-28):
+On the TV: `./package.sh player` wraps `kwplay` and the service (as
+`com.kinowatcher.kwplay.service`) in a test IPK,
+`target/<app id>_<version>_arm.ipk`; install it like the web app.
+`kwplay --sink smp` plays through LG's pipeline when run as root with
+`APPID` set to the app in front, whose page must be transparent.
 
-- Against the CDN on the PC: a 4K HDR HEVC film and an older H.264-in-TS
-  title play through the mock decoder; seeks land on the segment's
-  keyframe; an AAC → AAC dub change joins with no gap, AAC → AC3 with a
-  10.7 ms overlap (frame lengths differ); a fixed quality shows within ~2 s
-  (queued segments are dropped and refetched); back on auto, queued
-  segments are upgraded.
-- On the TV (`kwplay` from `/tmp`, mock decoder): rustls/ring work with the
-  SDK's toolchain; ~100 Mbps from the CDN. CPU ~70% of one core during
-  full-speed download bursts, ~5% otherwise. RSS ~105 MB with the full
-  96 MB buffer of 4K, so the cap likely needs lowering (step 5), and
-  downloads could be paced when the buffer is healthy.
+Debugging the service:
 
-## Playing through LG's pipeline (step 2, 2026-11-29)
+- `touch /tmp/kwplayer.debug`: pipeline events and the engine's trace, with
+  times, go to `/tmp/kwplayer.log`.
+- `/tmp/kwplayer.rate` (Mbps) caps downloads, to try the ABR.
+- `/tmp/kwplayer.cfg` overrides the feed leads (`audio_lead=0.5`).
+- `luna://com.webos.service.tv.capture/executeOneShot` captures the screen,
+  video included.
 
-`SmpSink` (`player/src/smp.rs`) calls `libplayerAPIs` through its C++
-symbols and `libAcbAPI`; `kwplay --sink smp` plays a master URL on the TV
-(installed as `com.kinowatcher.kwplay`; run its binary as root with
-`APPID=com.kinowatcher.kwplay`, KinoWatcher in front with a transparent
-page). Watched on the TV: 4K HDR from 10:00, dub changes, pause, seek to
-50:00, all smooth and in sync.
+## Layout
 
-What the pipeline needs, learned the hard way:
-
-- **Clock**: `getCurrentPlaytime()` (ns) gives the position; FRAMEREADY
-  never comes in this mode. ACB must be set to "playing" when LOADCOMPLETED
-  arrives, or nothing renders.
-- **Timestamps**: the clock starts at 0 when loaded, so a first frame
-  stamped 594 s would show ten minutes later. Timestamps are fed relative
-  to the first video unit, and every seek re-bases at the keyframe it lands
-  on (no negative times, no reload for backward seeks).
-- **Loading and seeking**: a pipeline completes loading only once it has
-  data (video and audio), and `Seek` is refused before that; a seek drops
-  everything fed before it, so after a seek the decoder needs a keyframe
-  again. Hence: start at the keyframe opening the start segment, no seek;
-  seek a loaded pipeline first, then feed from the keyframe. Seeks are
-  issued from the feeding thread, which keeps feeding (SEEKDONE only comes
-  once data arrives): playing again ~1.5–2.5 s after a seek.
-- **Memory**: fed data must stay alive after `Feed` returns (the pipeline
-  reads it later). The video queue is kept under 6 MB: at the declared 8 MB
-  it answers BufferFull and pauses itself for seconds. It needs ~10 s of
-  video queued to start (3 s to keep playing); audio 2 s.
-- **Audio codecs**: the pipeline decodes only the codec it was loaded
-  with (AC3 into an AAC pipeline is silent; declared AC3 with AAC data never
-  loads). A dub change across codecs reloads it (held video from the last
-  keyframe fed twice: to complete the load, and again after the seek):
-  ~1 s pause, no jump. Same-codec changes stay seamless.
-- **Engine**: the memory cap must never hold back audio that trails the
-  video (after a dub change audio restarts at the position while video is
-  minutes ahead), nor video under 10 s ahead.
-
-## player-service (step 3, 2026-11-29)
-
-`player/src/bin/player-service.rs` with `player/src/luna.rs`: the player as
-a Luna service. Its name is its install directory (test package:
-`com.kinowatcher.kwplay.service`; in the web app's package it will be
-`com.kinowatcher.app.player`). Methods: `info`, `load`, `play`, `pause`,
-`stop`, `seek`, `setAudio`, `setQuality`, `setWindow`, `status`
-(subscribe: posted on changes, ~4×/s while playing). Only
-`com.kinowatcher.app` (and luna-send from a root shell) may call it.
-Debug log: `touch /tmp/kwplayer.debug`, read `/tmp/kwplayer.log`.
-
-Tested from the KinoWatcher page with `PalmServiceBridge`:
-
-- Elevation: after install the service runs jailed (uid 5455, no
-  decoder access); Homebrew Channel's public `exec` running
-  `elevate-service` and a restart makes it root with decoder access. A
-  reinstall resets it. (`pkill -f …/player-service` also kills exec's own
-  shell: use `pkill -x player-service`.)
-- Load at 10:00, dub changes (incl. AAC → AC3), seek to 50:00, pause,
-  fixed quality: all through the service, status posts as expected.
-- Lifecycle: closing the web app drops its subscription; the service stops
-  the pipeline within ~3 s (and the system then ends the process; the bus
-  starts it again on the next call). An explicit `stop` keeps the service
-  running; it exits after 30 s without player or subscribers. A page
-  reload does not cancel the old page's subscription promptly, so the web
-  app must call `stop` itself when leaving the player.
-
-## In the web app (step 4, 2026-11-29)
-
-`npm run package` puts `player-service` into the app's IPK as
-`com.kinowatcher.app.player` (when `toolchain/` is present). The web app
-(`src/player/service.ts`) checks it at launch and, after every install,
-elevates it through Homebrew Channel's `exec` (tested: jailed uid 6913 →
-root with decoder access in ~7 s). The player's third engine,
-"KinoWatcher (native)", is the default unless another was chosen; while
-it plays `html.native-video` makes the page transparent, and
-`src/player/cues.ts` draws subtitles (kino.watch: WebVTT segments of 10
-minutes on the film's timeline) in the chosen subtitle look. If the
-service fails, playback continues with hls.js; expired links go through
-the usual recovery. Leaving the player calls `stop`.
-
-## Tuning (step 5, 2026-11-29)
-
-- **Exact start**: a fresh pipeline starts at the requested position, not
-  the keyframe before it (the data from the keyframe is kept, the pipeline
-  seeks once loaded and is fed it again): playing ~3–8 s after `load`,
-  first position exactly the one asked for.
-- **Memory**: engine buffer cap 64 MB (about a minute of 4K, 90–100 s on
-  calmer scenes; the ABR simulator's stalls barely change: 3.5 s against
-  3.3 s at 96 MB), sink copies (held video, replay) 32 MB each. Service
-  RSS ~110 MB while playing 4K.
-- **CPU** while playing 4K with a full buffer: ~34% of one core for the
-  whole process, of which ~15% is ours (download and TLS ~10%, feeding ~5%,
-  main loop ~1%) and the rest LG's decoder and audio output threads running
-  in the process. ~80% for the first seconds while the buffer fills.
-- **Stereo ↔ 5.1 dub changes**: LG's AAC decoder resets on a channel count
-  change (heard: a gap at 5.1 → stereo and stereo → 5.1, none at 5.1 → 5.1
-  or stereo → stereo). `stereoAs51` hands stereo AAC frames over as 5.1
-  (`player/src/aac.rs`; ~14 bytes a frame, 8 ms of CPU per 10 s of audio):
-  heard on the TV with no gap at any change and the same loudness as
-  plain stereo. `examples/upmix` converts an ADTS file for checking with
-  ffmpeg (the decoded front pair matches the stereo original exactly).
-- **Seeks and reloads**: the decoder has to decode from the keyframe (one
-  per ~10 s segment) to the target at ~90 pictures/s in 4K. Pictures
-  before the target that nothing references (half of kino.watch's: TRAIL_N
-  in one temporal layer) are now not decoded: a seek 7.3 s past the
-  keyframe 1.95 s → 1.02 s; an AAC ↔ AC3 reload ~2.7 s → ~2.0 s at worst
-  (unload ~0.4 s and load ~0.3 s of it are LG's). Screen captures after
-  each showed intact pictures.
-- **Seek sound gap**: kino.watch's playlist times are rounded, and an
-  audio segment's frames start up to ~0.1 s after its playlist time (50:00
-  is at 50:00.101): a seek there began audio late. Fixed (the previous
-  segment's last frames are fetched when needed).
-- **Audio lead**: 0.3 s and 1 s both clean through the app (heard); 0.3 s
-  felt slightly quicker on dub switches. Default 0.5 s.
-- **ABR on the TV** (`/tmp/kwplayer.rate` cap): 40 → 3 Mbps for 150 s →
-  40 Mbps with ~75 s buffered: no stall, 1008p within ~40 s (after two
-  segments at 378p and two at 672p: right after a 10× drop the robust
-  estimate is very cautious; flooring it at the last measured rate
-  added stalls on erratic links in the simulator, so it stays), 4K again
-  one segment after the cap lifted. A 30 s dip to 3 Mbps with 80 s
-  buffered kept 4K throughout. In the simulator the planner keeps its
-  level while the next segment would arrive with 40 s to spare: stalls
-  unchanged, fewer quality switches and re-downloads.
-- **Debug mode** (`touch /tmp/kwplayer.debug`): pipeline events and the
-  engine trace with times in `/tmp/kwplayer.log`; `/tmp/kwplayer.rate`
-  (Mbps) caps downloads; `/tmp/kwplayer.cfg` overrides feed leads
-  (`audio_lead=0.5`). Screens can be captured with
-  `luna://com.webos.service.tv.capture/executeOneShot` (video included).
+```
+player/src/
+  hls.rs  fetch.rs  abr.rs  engine.rs    the player core (no TV dependencies)
+  demux/      fMP4 and MPEG-TS into decoder units; nal.rs skips pictures
+  aac.rs      stereo AAC as 5.1
+  sink.rs     the decoder interface, and the mock one
+  smp.rs      LG's media pipeline
+  luna.rs     the Luna bus
+  bin/player-service.rs  bin/kwplay.rs
+player/webos/ the test package's appinfo and service files
+abr-sim/      the ABR simulator
+```
