@@ -1,5 +1,5 @@
 // Playback engine: native <video> HLS (the webOS media pipeline), hls.js
-// (MSE), or KinoWatcher's own native player service (native/DESIGN.md),
+// (MSE), or KinoWatcher's own native player service (native/README.md),
 // whose video plays under the page. Exposes one API for audio tracks,
 // subtitle tracks, quality levels and media events whichever engine is in
 // use. Unknowns on the TV are logged.

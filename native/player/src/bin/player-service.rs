@@ -1,4 +1,4 @@
-//! KinoWatcher's native player as a Luna service (DESIGN.md, step 3).
+//! KinoWatcher's native player as a Luna service (see native/README.md).
 //!
 //!   luna://<service>/info                       uid, elevated, version
 //!   luna://<service>/load {url, audio?, startMs?, quality?, bandwidth?, appId?,

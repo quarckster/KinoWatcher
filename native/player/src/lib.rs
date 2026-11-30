@@ -1,6 +1,6 @@
 //! KinoWatcher's native HLS player core: playlists, fetching, demuxing and
 //! adaptive bitrate, independent of the TV's media pipeline (see
-//! native/DESIGN.md).
+//! native/README.md).
 
 /// Seconds since the first log line (to time the debug log).
 pub fn uptime() -> f64 {

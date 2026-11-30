@@ -1,5 +1,5 @@
 // The native player: KinoWatcher's Rust service on the TV
-// (native/DESIGN.md), driven over the Luna bus with PalmServiceBridge.
+// (native/README.md), driven over the Luna bus with PalmServiceBridge.
 // ServiceMedia looks enough like an HTMLVideoElement (currentTime, paused,
 // duration, buffered, play/pause and the usual events) for the player
 // screen to drive it the same way.
