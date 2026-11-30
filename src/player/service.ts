@@ -9,9 +9,14 @@ import { log } from "../log";
 
 const SERVICE = "luna://com.kinowatcher.app.player/";
 const HBCHANNEL_EXEC = "luna://org.webosbrew.hbchannel.service/exec";
-// Every install of the app runs the service jailed again; Homebrew Channel's
-// elevate-service makes it run as root outside the jail (it needs the
-// decoder), and the next call starts it that way.
+// The service runs in the app's jail. On some 2019 chips (k5lp, k3lp) the
+// Developer Mode jail lacks /dev/rtkmem, which the decoder needs: starting
+// LG's jailer once with the full native profile adds the device, and it
+// stays (Homebrew Channel does the same for the apps it installs).
+const JAIL_FIX =
+  "[ -c /dev/rtkmem ] && /usr/bin/jailer -t native -p /media/developer/apps/usr/palm/applications/com.kinowatcher.app -i com.kinowatcher.app /bin/true";
+// The last resort: Homebrew Channel's elevate-service makes the service run
+// as root outside the jail until the next install.
 const ELEVATE =
   "/media/developer/apps/usr/palm/services/org.webosbrew.hbchannel.service/elevate-service com.kinowatcher.app.player; pkill -x player-service";
 
@@ -76,7 +81,7 @@ export function lunaOnce(uri: string, params: object, timeoutMs = 5000): Promise
 }
 
 function ready(info: any): boolean {
-  return !!(info && info.returnValue && info.elevated && info.decoderAccess);
+  return !!(info && info.returnValue && info.decoderAccess);
 }
 
 /** A service from another build (e.g. one left running from before an update) still works, but say so. */
@@ -96,7 +101,8 @@ export function serviceKnown(): boolean | null {
 
 /**
  * Whether the native player can run here (the service is installed and,
- * after elevating it if needed, has the decoder). Checked once per launch.
+ * after fixing its jail or elevating it if needed, has the decoder).
+ * Checked once per launch.
  */
 export function serviceAvailable(): Promise<boolean> {
   if (!availability) {
@@ -120,16 +126,30 @@ async function probe(): Promise<boolean> {
     log("Native player " + info.version + ": ready", "ok");
     return true;
   }
-  log("Native player " + info.version + ": runs as uid " + info.uid + ", elevating via Homebrew Channel", "warn");
-  const r = await lunaOnce(HBCHANNEL_EXEC, { command: ELEVATE }, 20000);
+  log("Native player " + info.version + ": no decoder in its jail, fixing the jail via Homebrew Channel", "warn");
+  const fixed = await viaHomebrew(JAIL_FIX);
+  if (!fixed) return false;
+  log("Native player after the jail fix: " + JSON.stringify(fixed), ready(fixed) ? "ok" : "warn");
+  if (ready(fixed)) return true;
+  log("Native player: elevating via Homebrew Channel", "warn");
+  const elevated = await viaHomebrew(ELEVATE);
+  if (!elevated) return false;
+  log("Native player after elevation: " + JSON.stringify(elevated), ready(elevated) ? "ok" : "err");
+  return ready(elevated);
+}
+
+/**
+ * Run a root command through Homebrew Channel, then ask the service again;
+ * null when Homebrew Channel isn't there.
+ */
+async function viaHomebrew(command: string): Promise<any> {
+  const r = await lunaOnce(HBCHANNEL_EXEC, { command }, 20000);
   if (!r.returnValue && r.errorText && /Unknown service|not found|timeout/i.test(r.errorText)) {
     log("Native player: Homebrew Channel unavailable (" + r.errorText + ")", "err");
-    return false;
+    return null;
   }
   await new Promise((res) => setTimeout(res, 800));
-  const again = await lunaOnce(SERVICE + "info", {}, 4000);
-  log("Native player after elevation: " + JSON.stringify(again), ready(again) ? "ok" : "err");
-  return ready(again);
+  return lunaOnce(SERVICE + "info", {}, 4000);
 }
 
 export interface ServiceStatus {

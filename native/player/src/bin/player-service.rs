@@ -14,9 +14,10 @@
 //! (/media/developer/apps/usr/palm/services/<name>/player-service). It answers
 //! only com.kinowatcher.app (and luna-send from a root shell). The bus starts
 //! it on the first call; it stops the pipeline when the web app's status
-//! subscription goes away, and exits after 30 s with nothing to do. It needs
-//! root outside the app jail (Homebrew Channel's elevate-service), which
-//! `info` reports.
+//! subscription goes away, and exits after 30 s with nothing to do. It runs
+//! in the app's jail, which needs /dev/rtkmem for the decoder (the web app
+//! fixes the jail once through Homebrew Channel on chips where it's
+//! missing); `info` reports the uid and whether the decoder is reachable.
 //!
 //! Debug log: create /tmp/kwplayer.debug, read /tmp/kwplayer.log; then
 //! /tmp/kwplayer.rate (Mbps) caps all downloads, to try the ABR.
