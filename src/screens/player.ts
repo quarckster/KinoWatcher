@@ -126,6 +126,8 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   const buffered = h("div.buffered");
   const thumb = h("div.seek-thumb");
   const seekbar = h("button.focusable.seekbar", null, h("div.rail", null, buffered, played, thumb));
+  const restartBtn = btn(icon("replay"), () => restart(), "round");
+  restartBtn.setAttribute("aria-label", i18n.t("from_start"));
   const prevBtn = btn(icon("prev"), () => playIndex(idx - 1, "prev"), "round");
   const rwBtn = btn(h("span.round-text", { text: "−10" }), () => seekBy(-SEEK_STEP_S), "round");
   const playBtn = btn(icon("pause"), () => player.togglePlay(), "round big");
@@ -146,7 +148,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       "div.p-bottom",
       null,
       h("div.timeline", null, pos, seekbar, dur),
-      h("div.p-buttons", { "data-group": "" }, prevBtn, rwBtn, playBtn, ffBtn, nextBtn),
+      h("div.p-buttons", { "data-group": "" }, restartBtn, prevBtn, rwBtn, playBtn, ffBtn, nextBtn),
     ),
   );
   const stats = h("div.p-stats.hidden");
@@ -240,6 +242,15 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
       pendingSeek = null;
       updateTimeline();
     }, SEEK_COMMIT_MS);
+  };
+  /** Back to 0:00, as if the episode had just started (the intro may be skipped again). */
+  const restart = () => {
+    clearTimeout(seekTimer);
+    pendingSeek = null;
+    introSkipped = false;
+    startedAt = 0;
+    player.seekTo(0);
+    updateTimeline();
   };
   /** Legacy player: min(6, repeat/4 + 1) × 10 s while the key is held. */
   const heldStep = (rep: number) => Math.min(6, Math.floor(rep / 4) + 1) * SEEK_STEP_S;

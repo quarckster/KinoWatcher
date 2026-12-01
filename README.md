@@ -26,7 +26,8 @@ untested.
     each title.
   - 5.1 sound, and switching between stereo and 5.1 dubs without a pause.
   - Skip intro, and the next episode starts by itself.
-  - Your progress is saved to kino.watch, so you can continue on any device.
+  - Your progress is saved to kino.watch, so you can continue on any device,
+    or start again from the beginning.
 - English, Russian and Ukrainian.
 
 ## Build and install
