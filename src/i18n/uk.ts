@@ -80,6 +80,7 @@ export const uk: Dict = {
   watch: "Дивитися",
   continue: "Продовжити",
   from_time: "з {t}",
+  from_start: "З початку",
   rating_kp: "КП",
   seasons_n: { one: "{n} сезон", few: "{n} сезони", many: "{n} сезонів" },
   seasons_episodes: "Сезони та серії",

@@ -80,6 +80,7 @@ export const ru: Dict = {
   watch: "Смотреть",
   continue: "Продолжить",
   from_time: "с {t}",
+  from_start: "С начала",
   rating_kp: "КП",
   seasons_n: { one: "{n} сезон", few: "{n} сезона", many: "{n} сезонов" },
   seasons_episodes: "Сезоны и серии",

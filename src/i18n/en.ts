@@ -89,6 +89,7 @@ export const en = {
   watch: "Watch",
   continue: "Continue",
   from_time: "from {t}",
+  from_start: "From the beginning",
   rating_kp: "KP",
   seasons_n: { one: "{n} season", other: "{n} seasons" },
   seasons_episodes: "Seasons & episodes",

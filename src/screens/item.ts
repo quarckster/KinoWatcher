@@ -115,7 +115,15 @@ export function itemScreen(id: number): Screen {
   let item: any = null;
   let playlist: Episode[] = [];
   let watchBtn: HTMLElement | null = null;
+  let restartBtn: HTMLElement | null = null;
   let fit = () => {};
+
+  /** "From the beginning" only when "Continue" would resume mid-episode. */
+  const showRestart = () => {
+    if (!restartBtn) return;
+    const resumes = playlist.length > 0 && resumeTime(playlist[startIndex(playlist)]) > 0;
+    restartBtn.style.display = resumes ? "" : "none";
+  };
 
   const render = () => {
     const [title, original] = splitTitle(item.title);
@@ -126,8 +134,13 @@ export function itemScreen(id: number): Screen {
       startPlayer(item, playlist, startIndex(playlist));
     }, "play", "accent");
     watchBtn.setAttribute("data-autofocus", "");
+    // "Continue" resumes; this one plays the same episode from 0:00.
+    restartBtn = iconButton("replay", t("from_start"), () => {
+      if (playlist.length) startPlayer(item, playlist, startIndex(playlist), true);
+    });
+    showRestart();
 
-    const actions: HTMLElement[] = [watchBtn];
+    const actions: HTMLElement[] = [watchBtn, restartBtn];
     if (serial) actions.push(pill(t("seasons_episodes"), () => openEpisodes(item, playlist), "list"));
     // Random episode, then the rest of the series shuffled.
     if (serial && playlist.length > 1 && toggleOn("random_episode_button")) actions.push(iconButton("shuffle", t("random_episode"), playRandom));
@@ -225,6 +238,7 @@ export function itemScreen(id: number): Screen {
         b.classList.toggle("on", watched);
         b.setAttribute("data-hint", watched ? t("unmark_watched") : t("mark_watched"));
         if (watchBtn) watchBtn.querySelector("span span")!.textContent = watchLabel(item, playlist);
+        showRestart();
         toast(watched ? t("marked_watched") : t("mark_removed"));
       })
       .catch((e) => toast(t("error_x", { e: String(e) }), "error"));
@@ -267,6 +281,7 @@ export function itemScreen(id: number): Screen {
       if (returning && item && watchBtn) {
         const label = watchBtn.querySelector("span span");
         if (label) label.textContent = watchLabel(item, playlist);
+        showRestart();
       }
     },
   };
