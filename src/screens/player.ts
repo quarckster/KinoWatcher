@@ -174,6 +174,8 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   let externalActive = -1;
   let skipKind: "" | "intro" | "outro" = "";
   let currentUrl = "";
+  /** Where this episode was asked to start: a reload before playback gets going starts there again. */
+  let startedAt = 0;
 
   // ---- controls visibility ----
   const armHide = () => {
@@ -313,7 +315,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
   let typeOverride: StreamType | null = null;
   const recover = async (msg: string) => {
     recoveryStep++;
-    const t = player.media.currentTime > 1 ? player.media.currentTime : resumeTime(ep);
+    const t = player.media.currentTime > 1 ? player.media.currentTime : startedAt;
     if (recoveryStep === 1) {
       log("Playback failed (" + msg + "), fetching fresh links", "warn");
       try {
@@ -343,7 +345,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     toast(i18n.t("native_failed", { e: msg }), "error", 5000);
     engine = "hlsjs";
     const t = player.media.currentTime;
-    startEpisode(t > 1 ? t : resumeTime(ep));
+    startEpisode(t > 1 ? t : startedAt);
   };
   player.onFatal = (msg) => {
     if (!trailer && !stopped && recoveryStep < 2) {
@@ -543,6 +545,7 @@ function playerScreen(item: any, playlist: Episode[], startIdx: number, opts: Pl
     subsApplied = false;
     externalLoaded = {};
     externalActive = -1;
+    startedAt = startAt;
     introSkipped = startAt > 0; // resuming mid-episode: don't jump around
     segs = null;
     hideSkip();
